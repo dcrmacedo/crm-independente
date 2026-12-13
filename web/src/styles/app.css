@@ -358,3 +358,5 @@ input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; min-hei
 .form-grid__full { grid-column: 1 / -1; }
 .inbox > div { min-height: 420px; }
 .inbox .state--empty { min-height: 420px; }
+.form-grid { align-items: start; max-width: 820px; }
+.inbox .state--empty { height: 480px; min-height: 480px; }
