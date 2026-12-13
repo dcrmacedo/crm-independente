@@ -348,3 +348,9 @@ input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; min-hei
 .inbox__list, .inbox__thread { min-height: 320px; }
 .topbar__user a { text-decoration: none; }
 .field label { white-space: nowrap; }
+
+/* ---------- Correções da segunda análise ---------- */
+.toolbar__sort { flex: 0 1 auto; }
+.field:has(.field-pair) { flex: 0 1 340px; min-width: 300px; }
+.inbox__list > .card, .inbox__thread > .card { min-height: 420px; }
+.card .form .field { max-width: 480px; }
