@@ -1,0 +1,462 @@
+# CRM independente — Fase 1 (Fundação) + Etapa 03 (Cadastros) + Etapa 04 (Funil) + Etapa 05 (Suporte e WhatsApp)
+
+Primeira fatia da Fase 1 da especificação "CRM Independente" (v1.0): base multiempresa segura,
+autenticação, RBAC, auditoria, equipes, convites e layout base responsivo.
+
+**Fora destas etapas (não implementado):** leads, comunicação de marketing, automações, propostas,
+relatórios, IA, base de conhecimento, anexos de chamados e integração ativa com WhatsApp. Nenhuma integração
+com GTM, cardápio ou qualquer plataforma proprietária foi criada. Sistemas externos entrarão somente
+por adaptadores em fases futuras.
+
+## Estrutura
+
+```
+supabase/
+  migrations/              migrations versionadas (ordem por nome)
+    20261212000100_foundation_schema.sql     tabelas base e auditoria
+    20261212000200_rbac_and_rls.sql          funções de permissão, triggers e RLS
+    20261212000300_seed_roles_permissions.sql papéis e matriz de permissões
+    20261212000400_rpc_tenants_invitations.sql RPCs: criar empresa, convite, aceite
+    20261212000500 / 600                     cadastros: empresas, contatos, duplicidade
+    20261212000700 / 800                     funil: funis, etapas, oportunidades
+    20261212000900 / 910                     suporte: chamados, comentários, histórico
+    20261212000920 / 930                     WhatsApp: contas, conversas, mensagens, consentimento, webhook
+  tests/                   testes pgTAP (01 a 05, por módulo)
+  functions/               Edge Function do webhook do WhatsApp (NÃO implantada) e núcleo compartilhado
+  local/                   SOMENTE testes locais: shim do Supabase Auth e seeds e2e
+scripts/test-db.sh         aplica migrations e executa pgTAP
+web/                       frontend React + Vite + TypeScript
+```
+
+## Modelo de segurança
+
+- **Isolamento por empresa:** toda tabela de negócio tem `tenant_id`; RLS está habilitada em todas as
+  tabelas de `public`. Um teste verifica isso.
+- **Autorização no banco:** `has_permission`, `permission_scope` e `can_access_record` decidem o acesso.
+  Ocultar botões na interface não é controle de segurança.
+- **Escopos:** `own` (próprios), `team` (equipe) e `tenant` (empresa toda), conforme seção 14 da spec.
+- **Colunas protegidas:** o cliente não altera `memberships.user_id`, `tenants.status` nem escreve em
+  `memberships` diretamente (somente pelas RPCs).
+- **Convites:** o token é gerado com 32 bytes aleatórios, entregue uma única vez e armazenado apenas
+  como SHA-256. Expira em 7 dias, é de uso único e só é aceito pelo e-mail convidado já confirmado.
+- **Auditoria:** `audit_logs` é somente de inserção (bloqueia `UPDATE`, `DELETE` e `TRUNCATE`, inclusive
+  para superusuários). Convites não gravam e-mail nem token na auditoria. Leitura restrita ao administrador.
+- **Último administrador:** a empresa não pode ficar sem administrador ativo.
+- **Retenção:** empresa com histórico de auditoria não é apagada; use `status = 'closed'`.
+
+## Papéis (resumo)
+
+| Papel | Escopo principal |
+|---|---|
+| admin | tudo, na empresa inteira |
+| gestor | equipe; marketing e configurações conforme matriz; sem auditoria |
+| vendedor | registros próprios |
+| marketing | leitura da empresa e gestão de marketing |
+| suporte | carteira da equipe (suporte) |
+| leitura | somente leitura na empresa inteira |
+
+A matriz completa está em `supabase/migrations/20261212000300_seed_roles_permissions.sql`.
+
+## Configuração do Supabase (passo a passo)
+
+1. Crie um projeto no Supabase. Não coloque a chave `service_role` em nenhum arquivo do projeto.
+2. Aplique as migrations **em ordem**, de uma das formas:
+   - pelo Supabase CLI: `supabase link --project-ref <ref>` e depois `supabase db push`; ou
+   - colando cada arquivo de `supabase/migrations/` no SQL Editor, na ordem do nome.
+3. Em **Authentication → URL Configuration**, defina:
+   - *Site URL*: a URL onde o frontend será publicado;
+   - *Redirect URLs*: a mesma origem e `<origem>/redefinir-senha`.
+4. Mantenha a confirmação de e-mail habilitada (o frontend trata os dois casos).
+5. Crie `web/.env.local` a partir de `web/.env.example`, com a URL do projeto e a chave **anon**.
+6. Execute `cd web && npm install && npm run dev`.
+7. Crie a primeira conta pela tela "Criar conta" e depois a primeira empresa. Quem cria a empresa vira
+   administrador.
+
+### Variáveis de ambiente
+
+| Nome | Onde | Descrição |
+|---|---|---|
+| `VITE_SUPABASE_URL` | `web/.env.local` | URL do projeto Supabase |
+| `VITE_SUPABASE_ANON_KEY` | `web/.env.local` | Chave pública `anon` |
+| `DATABASE_URL` | ambiente do shell (testes) | String de conexão Postgres; usada só por `scripts/test-db.sh` |
+
+Sem as variáveis do frontend, a aplicação exibe a tela "Configuração pendente" (sem dados fictícios).
+
+## Testes
+
+```bash
+# Testes de banco (aplica migrations e roda pgTAP). Requer psql e pgTAP no servidor.
+DATABASE_URL=postgresql://postgres@localhost:5432/postgres ./scripts/test-db.sh --local
+
+# Testes unitários do frontend (RBAC, validações, mensagens de erro)
+cd web && npm test
+
+# Verificação de tipos e build de produção
+cd web && npm run build
+```
+
+`--local` recria o banco `crm_test` e aplica `supabase/local/00_supabase_shim.sql`, que simula o
+`auth` do Supabase. **Nunca use `--local` contra um projeto real.** Para um projeto Supabase, rode sem
+`--local` e com `DATABASE_URL` apontando para o banco do projeto, em ambiente de homologação.
+
+Cada arquivo de `supabase/tests/` roda em transação com `rollback`.
+
+### Verificação de sensibilidade
+
+Ao substituir `can_access_record` por uma versão que sempre retorna `true`, os testes 28 e 32 falham
+(acesso entre colegas fora da equipe). A função original foi restaurada e a suíte voltou a passar.
+
+## Roteiro ponta a ponta local (PostgREST)
+
+Verifica empresas, administração, convites, aceite, equipes, auditoria e layout móvel contra um
+PostgREST local. Tudo que está em `supabase/local/`, `scripts/local-*` e `scripts/e2e-local*` é
+**somente para testes locais**: usuários fictícios, papel `authenticator` com senha de teste e segredo
+JWT descartável. Nada disso é usado em produção.
+
+Pré-requisitos: Postgres 16 em `localhost:5432`; binário do PostgREST (`POSTGREST_BIN`); um proxy que
+expõe a API no caminho `/rest/v1` (`scripts/local-rest-proxy.cjs`, porta 3001); Vite com
+`VITE_SUPABASE_URL=http://127.0.0.1:3001` e `VITE_SUPABASE_ANON_KEY` gerada por
+`scripts/local-jwt.cjs`.
+
+```bash
+cd web && VITE_SUPABASE_URL=http://127.0.0.1:3001 VITE_SUPABASE_ANON_KEY=<anon-jwt-de-teste> npm run dev
+cd .. && node scripts/local-rest-proxy.cjs &
+JWT_SECRET=<segredo-de-teste> ./scripts/e2e-local-run.sh
+```
+
+O script recria o banco `crm_test` do zero, reinicia o PostgREST e roda `scripts/e2e-local.cjs`.
+
+## Etapa 03 — Cadastros principais (empresas, contatos, usuários)
+
+### O que foi entregue
+
+- **Empresas (clientes do CRM)** — tabela `companies`: cadastro, listagem, detalhe, edição, desativação lógica, reativação, busca por nome/CNPJ/e-mail, filtro por situação, ordenação e paginação. Mostra os contatos vinculados e o histórico.
+- **Contatos** — tabela `contacts`: CRUD completo, desativação, perfil, busca por nome/e-mail/telefone/WhatsApp, filtros por empresa/responsável/situação/origem/tag, histórico e acesso à empresa vinculada.
+- **Duplicidade de contatos** — tabela `contact_duplicate_rules`, configurável por conta em **Configurações**. Padrão: e-mail e WhatsApp ligados, telefone desligado. Apenas contatos **ativos** são comparados. Nunca há fusão automática.
+- **Usuários** — tela **Usuários** (somente administradores): lista com e-mail e último acesso (RPC `tenant_members_detail`), detalhe com papel, situação, equipes, suspensão/reativação, remoção de vínculo e histórico, além de reenvio de convite pendente. A identidade (`auth.users`) nunca é criada nem excluída pelo frontend.
+- **Meu perfil** — o próprio usuário edita o nome (`/perfil`); não altera papel, situação nem vínculos.
+
+### Nomes e rotas
+
+| Item de menu | Rota | Observação |
+|---|---|---|
+| Empresas | `/crm/empresas` | Empresas **clientes** do CRM. As contas do sistema continuam em `/empresas` (seleção de conta). |
+| Contatos | `/crm/contatos` | |
+| Usuários | `/usuarios` | Visível para quem tem `administration.view`. |
+
+### Migrations incrementais
+
+- `20261212000500_cadastros_schema.sql` — tabelas, validadores (`is_valid_cnpj`, `valid_tags`), índices, checagens e `contact_duplicate_rule_hit`.
+- `20261212000600_cadastros_rls_auditoria.sql` — triggers de integridade (responsável padrão, CNPJ normalizado, empresa do contato acessível, duplicidade, bloqueio de troca de conta), RLS por operação, grants por coluna, auditoria por nome de campo, histórico para quem enxerga o registro, RPCs de usuários e permissão de desativação para o gestor.
+- **Arquivo único para o projeto hospedado:** `02_crm_etapa03_incremental.sql` (fora deste repositório, no pacote de entrega). Aplicar **somente** sobre a fundação já criada.
+
+Nenhuma política existente foi removida ou enfraquecida. A única política nova em tabela existente (`audit_logs_select_cadastros`) é **permissiva** e soma-se à política de administração.
+
+### Regras de segurança implementadas
+
+- **Exclusão física bloqueada:** não há política nem grant de `DELETE` para empresas e contatos. Usa-se `status = 'inactive'`.
+- **Desativar/reativar** exige a ação `delete` no escopo do registro (gestor, na equipe; administrador, na conta). Vendedor não desativa.
+- **Responsável** (`owner_user_id`) é a chave de escopo. Vendedor só enxerga e altera os próprios registros; gestor, os da equipe; leitura e marketing, a conta toda.
+- **Não é possível transferir** um registro para responsável fora do seu alcance (a RLS verifica o novo responsável).
+- **Vínculo de contato com empresa** é checado pela própria RLS: empresa sem acesso ou de outro tenant é recusada.
+- **`tenant_id`, `created_by` e `created_at`** não são alteráveis pelo cliente (grants por coluna e trigger).
+- **Vínculos de usuário** não são inseridos diretamente; entram somente pelo convite seguro existente. Usuário comum não altera o próprio papel.
+- **Auditoria** registra nomes de campos, nunca valores, e nunca senhas, tokens ou dados de contato.
+- **Histórico** (`audit_logs`) é visível a quem pode ver o registro; a trilha completa da conta continua restrita ao administrador.
+
+### Critérios de duplicidade
+
+| Critério | Padrão | Compara |
+|---|---|---|
+| E-mail | ligado | e-mail normalizado em minúsculas |
+| WhatsApp | ligado | somente dígitos |
+| Telefone | desligado | somente dígitos |
+
+Ao salvar um contato ativo, o banco recusa duplicidade no mesmo tenant com a mensagem `Já existe contato ativo com este e-mail, nesta conta`. Contatos inativos não bloqueiam novos cadastros.
+
+### Testes desta etapa
+
+```bash
+# Banco: 138 testes (01 isolamento/RBAC: 42; 02 convites: 24; 03 cadastros: 72)
+DATABASE_URL=postgresql://postgres@localhost:5432/postgres ./scripts/test-db.sh --local
+
+# Frontend: 34 testes unitários (RBAC, validações, mensagens de erro)
+cd web && npm test
+
+# Tipos e build
+cd web && npx tsc --noEmit -p . && npm run build
+
+# Roteiro ponta a ponta de cadastros (local, dois tenants, quatro papéis, segurança via API)
+JWT_SECRET=<segredo de teste> bash scripts/e2e-crm-local-run.sh
+
+# Regressão da fundação (29 verificações)
+JWT_SECRET=<segredo de teste> bash scripts/e2e-local-run.sh
+```
+
+O roteiro `e2e-crm-local.cjs` cobre 55 verificações: interface por papel, isolamento entre tenants, controles positivos (para que os testes negativos não passem por vacuidade) e consultas diretas à API com o token de cada papel.
+
+Verificação de mutação: ao trocar a política de leitura de empresas por uma que deixa qualquer membro ver tudo, **5 testes da suíte 03 falham** nos cenários de escopo e visibilidade.
+
+### Validação manual (projeto de homologação)
+
+Pré-requisito: `02_crm_etapa03_incremental.sql` aplicado uma única vez no SQL Editor do projeto, sobre a fundação. Use dois tenants e pelo menos dois papéis.
+
+1. **Empresas:** cadastre uma empresa com CNPJ válido (ex.: `11.222.333/0001-81`). Tente o mesmo CNPJ de novo: deve recusar com "Já existe uma empresa com este CNPJ nesta conta.". Tente `11.222.333/0001-82`: deve recusar antes de enviar.
+2. **Pesquisa:** pesquise pelo nome, pelo CNPJ só com dígitos e pelo e-mail. Teste ordenação e paginação com mais de 10 empresas.
+3. **Desativar:** como vendedor, o botão *Desativar* não aparece. Como gestor ou administrador, a confirmação aparece e a empresa some da lista padrão. Filtre "Inativas" para vê-la.
+4. **Contatos:** cadastre com e-mail repetido e veja a mensagem de duplicidade. Ligue o critério de telefone em **Configurações** e repita com telefone.
+5. **Isolamento:** entre com um usuário do tenant B e confirme que nenhuma empresa ou contato do tenant A aparece, nem por URL direta (`/crm/empresas/<id>`).
+6. **Usuários:** como vendedor, `/usuarios` deve mostrar "Sem permissão". Como administrador, confirme que você não pode remover nem suspender o próprio acesso.
+7. **Reenvio:** em Usuários, reenvie um convite pendente e confirme que o link anterior deixa de funcionar.
+8. **Perfil:** altere o nome em *Meu perfil* e confirme a mensagem de sucesso.
+9. **Celular:** em largura de 390 px, as listas não devem ter rolagem horizontal.
+
+### Limitações desta etapa
+
+- Não há importação de contatos nem de empresas (fora do escopo desta etapa).
+- A listagem de usuários é paginada no navegador (adequada para contas com algumas centenas de membros).
+- Convites não são enviados por e-mail; o link é gerado e exibido uma única vez, como na fundação.
+- Relatórios, pipeline, atendimento e marketing não fazem parte desta etapa.
+
+## Etapa 04 — Funil de vendas e oportunidades
+
+### O que foi entregue
+
+- **Funis configuráveis por conta** — tabela `pipelines`. Cada conta tem exatamente um funil **padrão**. Criar, renomear, definir o padrão e desativar (sem apagar) fica em **Funis de vendas** (`/crm/funis`, somente administrador). O funil padrão não pode ser desativado.
+- **Etapas ordenadas** — tabela `pipeline_stages`, com nome, probabilidade (0–100) e posição. Reordenar usa a RPC `reorder_pipeline_stages`, que exige a lista completa do funil. Etapas são desativadas, não apagadas.
+- **Oportunidades** — tabela `opportunities`: título, funil, etapa, empresa e contato existentes, valor (BRL), probabilidade, previsão de fechamento, responsável, origem, observações, resultado (em aberto, ganha, perdida), motivo da perda, situação e timestamps.
+- **Quadro Kanban** (`/crm/funil`) — colunas pelas etapas ativas, totais e valor ponderado por coluna, **arrastar e soltar** entre etapas e, como alternativa acessível, seletor **"Mover para"** em cada cartão.
+- **Lista** (`/crm/oportunidades`) — busca por título, filtros por etapa, resultado, situação, responsável, empresa, origem e intervalo de previsão, ordenação e paginação.
+- **Detalhe e edição** — resumo, histórico de etapas, trilha de auditoria (somente nomes de campos), ganho, perda com motivo obrigatório e detalhe opcional, reabertura, desativação e reativação com confirmação.
+- **Histórico de etapas** — tabela `opportunity_stage_history`, gerada pelo banco a cada mudança de etapa ou de resultado. Não é editável nem apagável.
+
+### Nomes e rotas
+
+| Item | Rota | Permissão |
+|---|---|---|
+| Funil | `/crm/funil` | `pipeline.view` |
+| Oportunidades | `/crm/oportunidades` (novo, `:id`, `:id/editar`) | `pipeline.view` / `create` / `edit` |
+| Funis de vendas | `/crm/funis` | `settings.configure` (administrador) |
+
+### Migrations incrementais
+
+- `20261212000700_funil_schema.sql` — tabelas, constraints, chaves compostas por tenant, índices e checagens.
+- `20261212000800_funil_rls_auditoria.sql` — triggers de integridade, histórico, auditoria, RLS por operação, grants por coluna, funil padrão por conta (incluindo backfill das contas existentes), RPCs `set_default_pipeline` e `reorder_pipeline_stages`.
+- **Arquivo único para o projeto hospedado:** `03_crm_etapa04_incremental.sql` (fora deste repositório, no pacote de entrega). Aplicar **uma única vez**, sobre o estado da Etapa 03 (migrations 100 a 600).
+
+Nenhuma política existente foi removida ou enfraquecida. A única alteração em permissões é a concessão de `delete` do módulo `pipeline` ao gestor, no escopo da equipe, para permitir desativar oportunidades da equipe.
+
+### Regras de segurança implementadas
+
+- **Escopo** segue o mesmo padrão das etapas anteriores: vendedor vê e altera o próprio (`owner_user_id`); gestor, o da equipe; leitura, a conta toda; administrador, a conta toda.
+- **Sem exclusão física:** não há política nem grant de `DELETE` em funis, etapas, oportunidades ou histórico. Usa-se `status = 'inactive'`.
+- **Resultado não é definido na criação:** o grant de inserção não inclui `outcome`, `status` nem `currency`. Ganho e perda passam pelas colunas de resultado com as regras do banco.
+- **Regras de resultado:** ganho define probabilidade 100 e registra a data; perda exige motivo, define probabilidade 0 e registra a data; reabrir limpa os dados de resultado e restaura a probabilidade da etapa atual.
+- **Probabilidade** segue a da etapa ao entrar nela, salvo quando o usuário informa outra manualmente.
+- **Tenant e funil são imutáveis** depois da criação, e a etapa precisa pertencer ao mesmo funil (chave composta).
+- **Vínculos** com empresa e contato são checados pela própria RLS: registro sem acesso ou de outro tenant é recusado.
+- **Configuração** (funis e etapas) exige `settings.configure`: vendedor e gestor não alteram funis, mesmo com o acesso de leitura ao quadro.
+- **Auditoria** registra ações (criação, edição, ganho, perda, reabertura, mudança de etapa, desativação e reativação) com **somente nomes de campos**. Títulos, observações e valores não entram na trilha.
+- **Histórico de etapas** segue a visibilidade da oportunidade.
+
+### Testes desta etapa
+
+```bash
+# Banco: 207 testes no total (01: 42; 02: 24; 03: 72; 04 funil: 69)
+DATABASE_URL=postgresql://postgres@localhost:5432/postgres ./scripts/test-db.sh --local
+
+# Frontend: 51 testes unitários (6 arquivos), incluindo funnelMath e funnel
+cd web && npm test
+
+# Tipos e build
+cd web && npx tsc --noEmit -p . && npm run build
+
+# Roteiro ponta a ponta do funil (local, dois tenants, quatro papéis, API e UI)
+JWT_SECRET=<segredo de teste> bash scripts/e2e-funil-local-run.sh
+```
+
+Resultados desta rodada (ambiente local, Postgres 16 e Chromium): banco **207/207**, unitários **51/51**, ponta a ponta do funil **63/63**, regressão da fundação **29/29** e de cadastros **55/55**.
+
+O teste de banco `04_funil.sql` cobre defaults e unicidade, configuração por papel, reordenação, troca de funil padrão, regras de etapa e probabilidade, ganho/perda/reabertura, escopo own/team/tenant, isolamento entre tenants, desativação sem DELETE, imutabilidade do histórico e auditoria só com nomes de campos.
+
+Verificação de mutação: ao trocar a política de leitura de oportunidades por uma que aceita qualquer membro, **4 testes** da suíte 04 falham (escopo próprio e histórico).
+
+### Correções feitas na validação ponta a ponta
+
+- **Criação de oportunidade exigia escolher a etapa**, que não vinha preenchida. Agora o formulário pré-seleciona a primeira etapa ativa.
+- **Funil recém-criado não era selecionado**: as etapas eram adicionadas ao funil anterior. Agora o funil novo passa a ser o selecionado.
+- **Telas sem permissão ficavam em "Carregando"** (configuração de funis, formulário de oportunidade). Agora mostram "Sem permissão".
+
+### Validação manual (projeto de homologação)
+
+Pré-requisito: `03_crm_etapa04_incremental.sql` aplicado uma única vez no SQL Editor, sobre o estado da Etapa 03. Use dois tenants e pelo menos dois papéis.
+
+1. **Funil padrão:** em uma conta nova (ou existente, após o backfill), confirme o funil padrão com as etapas Qualificação (10%), Proposta (40%), Negociação (70%) e Fechamento (90%).
+2. **Criar oportunidade:** em *Nova oportunidade*, informe título, empresa, valor `12.500,00` e previsão. A oportunidade deve aparecer na primeira etapa com 10%.
+3. **Arrastar:** no quadro, arraste o cartão para outra coluna. Recarregue a página: a etapa deve persistir. Confirme o histórico na tela de detalhe.
+4. **Seletor "Mover para":** repita a mudança pelo seletor do cartão.
+5. **Ganho e perda:** em *Marcar como perdida*, tente salvar sem motivo (deve recusar). Escolha o motivo e confirme. Reabra e confirme que a probabilidade volta à da etapa.
+6. **Desativar:** desative uma oportunidade com a confirmação. Ela deve sair do quadro e das listas padrão. Filtre *Desativadas* para vê-la e reative.
+7. **Configuração (administrador):** em *Funis de vendas*, crie um funil, adicione duas etapas, suba uma delas com a seta ↑ e defina o funil como padrão.
+8. **Permissões:** como vendedor, o quadro mostra só os próprios cartões, não há seletor de mudança de etapa para registros de outros e *Funis de vendas* exibe "Sem permissão". Como leitura, os cartões não são arrastáveis.
+9. **Isolamento:** com um usuário do outro tenant, uma oportunidade do tenant A não aparece na lista e não abre pela URL direta.
+10. **Celular:** em 390 px, o quadro rola apenas dentro da própria área; a página não tem rolagem horizontal.
+
+### Limitações desta etapa
+
+- **Arrastar e soltar** funciona com mouse e teclado no seletor "Mover para". Em telas de toque, o arrastar nativo do navegador pode não funcionar; o seletor cobre esse caso.
+- **Quadro limitado a 500 oportunidades abertas e ativas** por funil. Acima disso, use a lista com filtros.
+- **Etapas não são apagadas**, apenas desativadas. Não foi validado, de ponta a ponta, desativar uma etapa que ainda contém oportunidades abertas.
+- **Sem importação, relatórios de conversão nem previsão de receita**, fora do escopo desta etapa.
+- **Totais e ponderado** são calculados no navegador sobre as oportunidades carregadas no quadro.
+
+## Etapa 05 — Suporte e WhatsApp
+
+### O que foi entregue
+
+- **Suporte (chamados):** abertura, lista com busca, filtros, ordenação e paginação, detalhe, edição,
+  situação com histórico, comentários e notas internas, responsável, prioridade, categoria, prazo (SLA)
+  informado pelo usuário e desativação lógica (com reativação).
+- **WhatsApp:** contas cadastradas sem credenciais, conversas ligadas a contato, empresa e chamado,
+  mensagens com direção e status, consentimento (opt-in/revogação) por contato, janela de 24 horas,
+  envio enfileirado com idempotência, encerramento e reabertura, responsável, não lidas e tags.
+- **Webhook preparado e não ativo:** núcleo com verificação de assinatura HMAC, idempotência por ID
+  externo e função de ingestão restrita a `service_role`. Nenhum provedor está habilitado.
+
+### Rotas e menu
+
+| Rota | Tela | Permissão |
+|---|---|---|
+| `/crm/suporte` | Lista de chamados | `support.view` |
+| `/crm/suporte/novo` | Novo chamado | `support.create` |
+| `/crm/suporte/:id` | Detalhe, situação, comentários, histórico | `support.view` |
+| `/crm/suporte/:id/editar` | Edição | `support.edit` |
+| `/crm/conversas` | Caixa de conversas e resposta | `inbox.view` (resposta: `inbox.edit`) |
+| `/crm/whatsapp` | Contas de WhatsApp | `integrations.view` (cadastro: `integrations.configure`) |
+
+### Migrations incrementais
+
+- `20261212000900_suporte_schema.sql`: `ticket_counters`, `tickets`, `ticket_comments`, `ticket_history`.
+- `20261212000910_suporte_rls_auditoria.sql`: numeração por empresa, proteção de colunas, histórico
+  automático, auditoria sem assunto, descrição ou texto de comentário, RLS e grants.
+- `20261212000920_whatsapp_schema.sql`: `whatsapp_accounts`, `whatsapp_conversations`,
+  `whatsapp_messages`, `whatsapp_consents`, `whatsapp_webhook_events`, função `to_e164`.
+- `20261212000930_whatsapp_rls_ingest.sql`: RLS, integridade, auditoria sem conteúdo, RPCs
+  `start_whatsapp_conversation`, `record_whatsapp_consent`, `queue_whatsapp_message` e
+  `ingest_whatsapp_event` (somente `service_role`).
+- Arquivo único para aplicar no projeto hospedado: `04_crm_etapa05_incremental.sql` (fora do pacote de
+  testes). Aplicar **uma vez**, sobre o estado da Etapa 04.
+
+### Regras de segurança implementadas
+
+- `tenant_id` em todas as tabelas novas; RLS habilitada em todas. Nenhuma política existente foi alterada.
+- Chamados: visualização por `can_access_record` com o escopo do papel (tenant, equipe ou próprio).
+  Excluir (desativar) exige a permissão `delete`. O cliente não define situação, número nem datas; essas
+  colunas são controladas pelo banco.
+- Comentários internos só são visíveis a quem pode editar chamados. Leitura não comenta.
+- Conversas: visualização e resposta pelo escopo de `inbox`. Mensagens e consentimentos só são lidos
+  por quem vê a conversa ou o contato. Não há INSERT direto de mensagens: o envio passa pela RPC.
+- Envio exige: conversa aberta, consentimento concedido, contato com WhatsApp válido e janela de
+  24 horas aberta. Fora da janela a RPC recusa com mensagem explícita; modelos aprovados não estão
+  implementados nesta etapa.
+- Auditoria registra só **nomes de campos** e ações. Não grava assunto, descrição, texto de comentário,
+  corpo de mensagem, tokens nem credenciais.
+- Webhook: `ingest_whatsapp_event` é executável apenas por `service_role`. Eventos duplicados são
+  registrados como `duplicate` pelo ID externo; mensagens duplicadas pelo par conta + ID externo.
+  A tabela de eventos não guarda corpo nem payload.
+- Segredos do webhook vêm somente de variáveis de ambiente (`WHATSAPP_WEBHOOK_SECRET_<PROVEDOR>`,
+  `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`). Nada disso está no código ou no pacote.
+
+### Testes desta etapa
+
+```bash
+# Banco: 319 testes no total (01: 42; 02: 24; 03: 72; 04: 69; 05 suporte e WhatsApp: 112)
+DATABASE_URL=... ./scripts/test-db.sh
+# Frontend: 74 testes unitários (9 arquivos), incluindo tickets, conversas e núcleo do webhook
+cd web && npm test
+# Tipos e build
+cd web && npx tsc --noEmit -p . && npm run build
+```
+
+Roteiros locais (somente em desenvolvimento, não vão no pacote):
+`scripts/e2e-suporte-local-run.sh` (39 verificações: UI e API, dois tenants, quatro papéis, 390 px),
+além da regressão `scripts/e2e-local-run.sh` (fundação, 29), `scripts/e2e-crm-local-run.sh` (cadastros, 55)
+e `scripts/e2e-funil-local-run.sh` (funil, 63).
+
+Mutação de RLS: substituir `tickets_select` e `whatsapp_conversations_select` por "somente membro ativo"
+faz 5 testes da suíte 05 falharem (3 em chamados, 2 em conversas), como esperado.
+
+### Validação manual (projeto de homologação, depois da aplicação do SQL)
+
+1. Como suporte, abrir um chamado, mudar a situação para "Em andamento" e conferir o histórico.
+2. Como suporte, adicionar uma nota interna; como leitura, confirmar que a nota não aparece para quem não edita.
+3. Desativar um chamado com a confirmação; confirmar que ele sai da lista padrão e continua no histórico.
+4. Como admin, cadastrar uma conta de WhatsApp sem nenhum token; conferir que só o identificador público aparece.
+5. Registrar opt-in em um contato, iniciar conversa e confirmar que a resposta fica disponível só com janela aberta.
+6. Revogar o consentimento e confirmar que o envio é recusado com a mensagem da regra.
+7. Em outra conta, confirmar que chamados e conversas não aparecem (acesso por URL direta incluso).
+8. Repetir a lista e a conversa em um celular real, sem rolagem horizontal.
+
+### Limitações desta etapa
+
+- **Decisão de provedor pendente** (especificação, seção 25): conexão direta à Meta ou por provedor
+  oficial parceiro. Enquanto não houver decisão, `ADAPTERS` está vazio e o webhook responde 404 para
+  qualquer provedor. Nenhum adaptador foi escrito.
+- **Envio não é transmitido:** mensagens ficam em `queued`. Não há worker, fila com retry, backoff ou
+  dead-letter implementados. As colunas `attempts`, `last_error` e `status` estão prontas para isso.
+- **Sem modelos de mensagem** fora da janela de 24 horas.
+- **Normalização de telefone:** números brasileiros com 10 ou 11 dígitos sem DDI recebem `+55`.
+  Premissa a confirmar com o cliente.
+- **Anexos, base de conhecimento, checklist de implantação e saúde do cliente** (especificação, seção 11)
+  não foram implementados.
+- **SLA:** é um prazo informado pelo usuário. Não há motor de políticas de SLA nem horas inventadas.
+- **Duplicidade concorrente de contato** continua dependendo de trigger (pendência da Etapa 03).
+- **Validado apenas localmente** (PostgREST e GoTrue locais, Chromium). Não validado no projeto hospedado.
+
+## Limitações conhecidas (desta fatia)
+
+- **MFA não implementado.** A spec pede MFA opcional/obrigatório; fica para uma fatia seguinte.
+- **Convites não são enviados por e-mail pelo sistema.** O administrador copia o link exibido e envia
+  pelo canal que preferir.
+- **Membros são identificados pelo nome do perfil.** O e-mail fica apenas em `auth.users`, que não é
+  exposto ao cliente.
+- **Fluxos autenticados validados apenas contra PostgREST local** (não contra um projeto Supabase hospedado).
+
+## Status de verificação
+
+| Item | Situação |
+|---|---|
+| Migrations aplicam em Postgres 16 limpo | verificado |
+| Testes pgTAP (319 testes: fundação, cadastros, funil e suporte/WhatsApp) | passando |
+| Mutação na regra de escopo é detectada pelos testes | verificado |
+| Testes unitários do frontend (74) | passando |
+| Build de produção e verificação de tipos | passando |
+| Telas de login em desktop e celular (sem overflow horizontal, sem erros de console) | verificado |
+| Fluxos autenticados (empresas, administração, convites, aceite, equipes, auditoria, mobile) contra PostgREST local | verificado: 29/29 |
+| Suporte e WhatsApp (UI e API, dois tenants, quatro papéis, 390 px) contra PostgREST local | verificado: 39/39 |
+| Regressão: fundação 29/29, cadastros 55/55, funil 63/63 | verificado |
+| Mutação de RLS em suporte e conversas detectada | verificado: 5 falhas |
+| Projeto Supabase hospedado (GoTrue real, e-mails de confirmação, MFA) | **não verificado** |
+
+Os fluxos autenticados dependem de PostgREST/GoTrue. Não foi possível executá-los neste ambiente.
+Antes de publicar, rode a verificação manual listada abaixo em um projeto de homologação.
+
+### Correções feitas na validação ponta a ponta
+
+- **Rota protegida recarregada redirecionava para /empresas**: o guarda de rota decidia antes de
+  carregar os vínculos. Agora espera a primeira resposta de vínculos e de permissões.
+- **Aceite de convite não concluía** quando o objeto de sessão mudava: o efeito cancelava a primeira
+  chamada e a segunda não executava. Agora há uma única tentativa por visita.
+- **Remoção de membro de equipe** só refletia após recarregar. O estado local é atualizado na confirmação.
+- **Celular**: a regra que escondia "Trocar empresa" foi removida; no celular o botão continua disponível.
+
+### Checklist manual de homologação
+
+1. Criar conta, confirmar e-mail, criar empresa; confirmar que o criador é administrador.
+2. Como administrador, gerar convite; copiar o link; aceitar com outro usuário com o mesmo e-mail.
+3. Confirmar que o convidado aparece na lista e que o link não funciona uma segunda vez.
+4. Logado como vendedor: o item "Administração" não aparece e a rota direta mostra "sem acesso".
+5. Tentar rebaixar o último administrador pela tela: deve aparecer a mensagem da regra.
+6. Abrir a empresa em outra conta sem vínculo: nenhum dado deve aparecer.
+7. Verificar a tela de auditoria como administrador e confirmar que não há e-mail nem token nos registros.
+8. Repetir os passos principais em um celular real (menu lateral, tabelas em blocos).

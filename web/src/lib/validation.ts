@@ -1,0 +1,54 @@
+// Validações de formulário. A regra definitiva é aplicada no banco (CHECK constraints).
+
+export const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+export const SLUG_RE = /^[a-z0-9][a-z0-9-]{2,39}$/;
+
+export function normalizeEmail(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+export function validateEmail(value: string): string | null {
+  const v = normalizeEmail(value);
+  if (!v) return 'Informe o e-mail.';
+  if (!EMAIL_RE.test(v)) return 'Informe um e-mail válido.';
+  return null;
+}
+
+export function validatePassword(value: string): string | null {
+  if (value.length < 8) return 'A senha deve ter pelo menos 8 caracteres.';
+  return null;
+}
+
+export function validateCompanyName(value: string): string | null {
+  const v = value.trim();
+  if (v.length < 2) return 'O nome deve ter pelo menos 2 caracteres.';
+  if (v.length > 120) return 'O nome deve ter no máximo 120 caracteres.';
+  return null;
+}
+
+export function validateTeamName(value: string): string | null {
+  const v = value.trim();
+  if (v.length < 2) return 'O nome deve ter pelo menos 2 caracteres.';
+  if (v.length > 80) return 'O nome deve ter no máximo 80 caracteres.';
+  return null;
+}
+
+/** Gera um slug válido a partir do nome (sem acentos, minúsculo, hífens). */
+export function slugify(value: string): string {
+  const base = value
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/g, '');
+  return base.length >= 3 ? base : '';
+}
+
+export function validateSlug(value: string): string | null {
+  if (!SLUG_RE.test(value)) {
+    return 'Use de 3 a 40 letras minúsculas, números ou hífens, começando por letra ou número.';
+  }
+  return null;
+}
