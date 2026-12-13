@@ -57,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           password,
           options: {
             data: { full_name: fullName },
-            emailRedirectTo: window.location.origin,
+            emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}`,
           },
         });
         if (error) throw error;
@@ -69,7 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       async requestPasswordReset(email) {
         const { error } = await client().auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/redefinir-senha`,
+          redirectTo: `${window.location.origin}${import.meta.env.BASE_URL}redefinir-senha`,
         });
         if (error) throw error;
       },
