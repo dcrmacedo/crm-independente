@@ -105,7 +105,7 @@ export function ConversationsPage() {
       />
       <Toolbar label="Pesquisar e filtrar conversas">
         <div className="field toolbar__search">
-          <label htmlFor="busca-telefone">Pesquisar por telefone</label>
+          <label htmlFor="busca-telefone">Pesquisar</label>
           <input id="busca-telefone" type="search" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Ex.: 91999" />
         </div>
         <div className="field">

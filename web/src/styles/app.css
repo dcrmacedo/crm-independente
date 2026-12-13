@@ -340,3 +340,11 @@ input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; min-hei
   .toolbar .field, .toolbar__search { flex: 1 1 100%; max-width: none; }
   .toolbar__sort select { width: auto; flex: 1; }
 }
+
+/* ---------- Ajustes finos de proporção ---------- */
+.page--narrow { margin-inline: auto; }
+.board__col { min-height: 280px; }
+.inbox { align-items: stretch; }
+.inbox__list, .inbox__thread { min-height: 320px; }
+.topbar__user a { text-decoration: none; }
+.field label { white-space: nowrap; }
