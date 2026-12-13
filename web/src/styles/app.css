@@ -354,3 +354,7 @@ input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; min-hei
 .field:has(.field-pair) { flex: 0 1 340px; min-width: 300px; }
 .inbox__list > .card, .inbox__thread > .card { min-height: 420px; }
 .card .form .field { max-width: 480px; }
+.form-grid { grid-template-columns: repeat(auto-fit, minmax(240px, 360px)); }
+.form-grid__full { grid-column: 1 / -1; }
+.inbox > div { min-height: 420px; }
+.inbox .state--empty { min-height: 420px; }
