@@ -312,3 +312,31 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
   .bubble { max-width: 92%; }
   .action-row .btn { flex: 1 1 auto; }
 }
+
+/* ---------- Ajustes de proporção ---------- */
+:root { --sidebar-width: 208px; }
+.sidebar a { padding: 8px 12px; min-height: 40px; line-height: 22px; }
+.topbar__email { font-size: .875rem; color: var(--color-muted); text-decoration: none; }
+.btn { min-height: 38px; padding: 7px 14px; }
+.btn--small { min-height: 32px; }
+.field input, .field select, input, select { min-height: 38px; }
+input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; min-height: 0; padding: 0; accent-color: var(--color-primary); flex: none; }
+.check { min-height: 38px; }
+.toolbar .field { flex: 0 1 200px; min-width: 160px; }
+.toolbar__search { flex: 1 1 300px; max-width: 340px; }
+.toolbar__sort { align-items: flex-end; }
+.toolbar__sort select { width: 210px; min-width: 0; }
+.form--inline .field { max-width: 360px; }
+.form .btn { justify-self: start; min-width: 110px; }
+.page--narrow .field { max-width: 480px; }
+.perm-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.board__col { flex: 1 1 200px; min-width: 200px; min-height: 340px; background: var(--color-surface); }
+.board__head h2 { color: var(--color-text); }
+.table select { max-width: 220px; }
+.pagination .btn { min-height: 36px; padding: 6px 12px; }
+.tab { padding: 8px 14px; min-height: 40px; }
+.state--empty { border: 1px dashed var(--color-border); border-radius: var(--radius); padding: 20px; min-height: 110px; justify-content: center; }
+@media (max-width: 640px) {
+  .toolbar .field, .toolbar__search { flex: 1 1 100%; max-width: none; }
+  .toolbar__sort select { width: auto; flex: 1; }
+}
