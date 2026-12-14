@@ -28,6 +28,7 @@ export function Layout() {
     { to: '/crm/suporte', label: 'Suporte', visible: can('support', 'view') },
     { to: '/crm/tarefas', label: 'Tarefas', visible: can('activities', 'view') },
     { to: '/crm/automacoes', label: 'Automações', visible: can('automation', 'view') },
+    { to: '/crm/integracoes', label: 'Integrações', visible: can('integrations', 'view') },
     { to: '/crm/conversas', label: 'Conversas', visible: can('inbox', 'view') },
     { to: '/crm/whatsapp', label: 'WhatsApp', visible: can('integrations', 'view') },
     { to: '/usuarios', label: 'Usuários', visible: can('administration', 'view') },

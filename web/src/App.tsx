@@ -38,6 +38,11 @@ import { TaskDetailPage } from './pages/tasks/TaskDetailPage';
 import { AutomationsListPage } from './pages/automation/AutomationsListPage';
 import { AutomationFormPage } from './pages/automation/AutomationFormPage';
 import { AutomationDetailPage } from './pages/automation/AutomationDetailPage';
+import { IntegrationsPage } from './pages/integrations/IntegrationsPage';
+import { ApiKeyFormPage } from './pages/integrations/ApiKeyFormPage';
+import { WebhookFormPage } from './pages/integrations/WebhookFormPage';
+import { WebhookDetailPage } from './pages/integrations/WebhookDetailPage';
+import { InboundSourceFormPage } from './pages/integrations/InboundSourceFormPage';
 
 /** Exige sessão. Sem sessão, envia para o login e preserva o destino. */
 function RequireAuth({ children }: { children: ReactElement }) {
@@ -109,6 +114,12 @@ export default function App() {
         <Route path="crm/automacoes/novo" element={<AutomationFormPage />} />
         <Route path="crm/automacoes/:id" element={<AutomationDetailPage />} />
         <Route path="crm/automacoes/:id/editar" element={<AutomationFormPage />} />
+        <Route path="crm/integracoes" element={<IntegrationsPage />} />
+        <Route path="crm/integracoes/chaves/nova" element={<ApiKeyFormPage />} />
+        <Route path="crm/integracoes/webhooks/novo" element={<WebhookFormPage />} />
+        <Route path="crm/integracoes/webhooks/:id" element={<WebhookDetailPage />} />
+        <Route path="crm/integracoes/webhooks/:id/editar" element={<WebhookFormPage />} />
+        <Route path="crm/integracoes/entrada/nova" element={<InboundSourceFormPage />} />
         <Route path="crm/conversas" element={<ConversationsPage />} />
         <Route path="crm/whatsapp" element={<WhatsappAccountsPage />} />
         <Route path="usuarios" element={<UsersPage />} />

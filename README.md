@@ -1,4 +1,4 @@
-# CRM independente — Fase 1 (Fundação) + Etapa 03 (Cadastros) + Etapa 04 (Funil) + Etapa 05 (Suporte e WhatsApp) + Etapa 06 (Tarefas e Automações)
+# CRM independente — Fase 1 (Fundação) + Etapa 03 (Cadastros) + Etapa 04 (Funil) + Etapa 05 (Suporte e WhatsApp) + Etapa 06 (Tarefas e Automações) + Etapa 07 (Integrações e API pública)
 
 Primeira fatia da Fase 1 da especificação "CRM Independente" (v1.0): base multiempresa segura,
 autenticação, RBAC, auditoria, equipes, convites e layout base responsivo.
@@ -531,6 +531,139 @@ Mutação de RLS: removendo o escopo de `tasks_select` e de `automation_flows_se
   o roteiro ponta a ponta e os testes de lógica (`tasks.ts`, `flows.ts`).
 - **Não validado no projeto hospedado.** Nada foi aplicado nele nesta etapa.
 
+## Etapa 07 — Integrações e API pública/webhooks
+
+Entrega desta etapa: chaves de API por conta (hash armazenado, escopos, revogação), API pública
+versionada somente leitura, webhooks de saída com assinatura HMAC, fila, retry com backoff e
+desativação após falhas, e webhook de entrada genérico com validação de assinatura e idempotência.
+**Nenhuma integração externa está ativa.** Não há credencial real, endpoint de cliente nem Edge Function
+implantada.
+
+### Migrations (aplicar sobre 100–1020, uma única vez)
+
+- `20261212001030_integracoes_schema.sql`: tabelas `api_keys`, `api_usage_log`, `api_rate_windows`,
+  `webhook_endpoints`, `webhook_deliveries`, `inbound_sources`, `inbound_events`, com constraints de
+  formato, escopo e consistência de status.
+- `20261212001040_integracoes_rls_gestao.sql`: RLS nas 7 tabelas, leitura restrita à permissão
+  `integrations.view`, colunas de segredo fora dos grants de cliente, auditoria somente com nomes de
+  campos e RPCs de gestão (`create_api_key`, `revoke_api_key`, `create_webhook_endpoint`,
+  `update_webhook_endpoint`, `set_webhook_endpoint_status`, `rotate_webhook_secret`,
+  `requeue_webhook_delivery`, `create_inbound_source`, `rotate_inbound_secret`, `set_inbound_source_status`).
+- `20261212001050_webhooks_saida_fila.sql`: enfileiramento por evento (gatilhos em oportunidades,
+  chamados e tarefas), `claim_webhook_deliveries` e `complete_webhook_delivery` (somente `service_role`).
+- `20261212001060_api_publica_webhook_entrada.sql`: `integrations_api_authorize`, RPCs `api_v1_*`,
+  `get_inbound_source_secret` e `ingest_inbound_event` (somente `service_role`).
+
+Arquivo único para o SQL Editor: `06_crm_etapa07_incremental.sql` (entre `begin;` e `commit;`).
+
+### Rotas (interface)
+
+| Rota | Quem acessa | Função |
+|---|---|---|
+| `/crm/integracoes` | `integrations.view` | Chaves de API, webhooks de saída, webhooks de entrada, uso recente |
+| `/crm/integracoes/chaves/nova` | `integrations.configure` | Cria chave; a chave completa aparece uma única vez |
+| `/crm/integracoes/webhooks/novo` | `integrations.configure` | Cria webhook; o segredo de assinatura aparece uma única vez |
+| `/crm/integracoes/webhooks/:id` | `integrations.view` | Resumo, entregas, reenvio, desativação e rotação de segredo |
+| `/crm/integracoes/webhooks/:id/editar` | `integrations.configure` | Edita URL e eventos |
+| `/crm/integracoes/entrada/nova` | `integrations.configure` | Cria fonte de entrada; o segredo aparece uma única vez |
+
+### API pública v1 (somente leitura)
+
+- Endpoints: `POST /rest/v1/rpc/api_v1_companies`, `api_v1_contacts`, `api_v1_opportunities`,
+  `api_v1_tickets`, com corpo `{ "p_id", "p_limit", "p_offset" }` (limite entre 1 e 100).
+- Autenticação: cabeçalho `x-api-key` com a chave completa (`crmk_` + 48 hex). Sem a chave, a chamada
+  é recusada como `invalid`.
+- Escopos: `companies:read`, `contacts:read`, `opportunities:read`, `tickets:read`. Chave sem o escopo
+  recebe `forbidden_scope`.
+- Limite de taxa por chave (padrão 60 por minuto, máximo 1000), com janela por minuto. Excedido:
+  `rate_limited`.
+- Registro de uso em `api_usage_log` (recurso, resultado, sem corpo de requisição).
+- Erros são devolvidos no corpo como `{ "error": "<código>" }` com HTTP 200, porque não há gateway
+  na frente da API. Ver limitações.
+
+### Webhooks de saída
+
+- Eventos: `opportunity.stage_changed`, `opportunity.won`, `opportunity.lost`, `ticket.created`,
+  `ticket.state_changed`, `task.completed`.
+- Assinatura: cabeçalho `X-CRM-Signature: t=<unix>,v1=<hex>`, HMAC-SHA256 de `t.corpo`, tolerância de
+  300 s. Outros cabeçalhos: `X-CRM-Delivery-Id`, `X-CRM-Event-Id`, `X-CRM-Event-Type`.
+- Entrega: timeout de 10 s, redirecionamentos não seguidos, somente `https` (localhost e faixas privadas
+  são recusados).
+- Retry com backoff de 1 min, 5 min, 30 min, 2 h e 12 h; máximo de 6 tentativas, depois `dead`.
+  Reenvio manual de `dead` ou `cancelled` (endpoint ativo).
+- Após 10 falhas consecutivas o endpoint é desativado (`disabled_reason = failures`), a auditoria
+  registra o evento e as entregas pendentes são canceladas. Desativação manual usa `manual`.
+  Reativar zera o contador.
+- Idempotência: uma entrega por evento e endpoint (`event_key` único).
+
+### Webhook de entrada genérico
+
+- URL de referência: `/functions/v1/inbound-webhook/<tenant_uuid>/<source_key>` (Edge Function
+  **não implantada** nesta etapa).
+- `source_key`: `^[a-z0-9-]{3,40}$`. Segredo `whsec_` + 64 hex, exibido uma vez.
+- Cabeçalho `X-CRM-Event-Id` obrigatório (1 a 200 caracteres). Corpo até 64 KB (413 acima disso).
+- Resultados: `202` aceito, `200` duplicado (mesmo ID externo no tenant), `404` fonte inexistente ou
+  desativada, `401` assinatura inválida.
+
+### Regras de segurança
+
+- Chave de API guardada somente como SHA-256 com prefixo de 12 caracteres; a chave completa não é
+  gravada nem consultável depois da criação.
+- Segredos de assinatura (webhook e fonte de entrada) ficam em coluna sem grant para `authenticated`
+  e `anon`; só `service_role` lê. **Limitação:** estão em texto na tabela, porque a assinatura HMAC
+  exige o segredo original. Migrar para Supabase Vault está pendente.
+- Auditoria registra somente nomes de campos alterados, nunca URL, segredo, chave ou corpo de evento.
+  Verificado pelo teste de banco e pelo ponta a ponta (sem `crmk_`, `whsec_` ou `https://` nos registros).
+- Todas as tabelas têm `tenant_id` e RLS. Leitura exige `is_active_member` e `integrations.view`.
+  Gestão exige `integrations.configure` (somente administrador na matriz atual).
+- Todas as RPCs de gestão são `security definer`, validam o tenant no banco e não confiam no
+  `tenant_id` do cliente.
+
+### Como testar
+
+```bash
+# Banco: aplica migrations e roda pgTAP (inclui 07_integracoes.sql: 127 testes)
+scripts/test-db.sh --local
+
+# Unitários do frontend (inclui integrações e núcleo de webhooks)
+cd web && npx vitest run
+
+# Tipos e build
+cd web && npx tsc --noEmit && npm run build
+
+# Ponta a ponta de integrações (local, PostgREST + proxy + Vite; requer JWT_SECRET de teste)
+JWT_SECRET=<segredo-de-teste-local> scripts/e2e-integracoes-local-run.sh
+```
+
+### Roteiro de validação manual (projeto de homologação)
+
+1. Como administrador, abra `/crm/integracoes` e crie uma chave com dois escopos e limite de 3 por minuto.
+   Copie a chave e confirme que ela não aparece de novo ao sair da tela.
+2. Chame `api_v1_companies` com a chave via `x-api-key`; depois repita o pedido até receber `rate_limited`.
+3. Revogue a chave e confirme que a mesma chamada retorna `revoked`.
+4. Crie um webhook `https` para um endereço de teste seu, com o evento `ticket.created`. Copie o segredo.
+5. Abra um chamado novo e confirme que a entrega aparece como pendente no detalhe do webhook.
+6. Como vendedor, confirme que `/crm/integracoes` mostra "Sem permissão".
+7. Como leitor, confirme que as telas de criação e edição mostram "Sem permissão".
+8. Em 390 px, confira `/crm/integracoes` e o detalhe de um webhook sem rolagem horizontal.
+
+**Não execute este roteiro com URL de terceiros sem autorização.** A entrega real ainda não foi exercitada.
+
+### Limitações desta etapa
+
+- **Edge Functions não implantadas**: `webhook-dispatcher` (entrega HTTP) e `inbound-webhook` (entrada)
+  estão escritas e cobertas por testes unitários do núcleo, mas não foram executadas em HTTP real.
+  Não há entrega ao vivo validada.
+- **Segredos de assinatura em texto na tabela**: ver regras de segurança. Recomendado Supabase Vault.
+- **Erros da API com HTTP 200**: sem gateway, a API devolve o código de erro no corpo. Clientes precisam
+  ler o campo `error`. Um gateway com códigos HTTP reais fica para uma etapa futura.
+- **API somente leitura**: não há escrita pela API pública.
+- **Sem provedor de integração ativo**: nenhum endpoint, credencial ou fornecedor externo foi
+  configurado. Decisões de provedor continuam pendentes, como na Etapa 05.
+- **Limite de taxa por janela fixa**: sem contabilização entre instâncias além do banco.
+- **Dispatcher sem agendamento**: o job que chama `webhook-dispatcher` precisa ser configurado no
+  projeto de homologação, o que ainda não foi feito.
+
 ## Limitações conhecidas (desta fatia)
 
 - **MFA não implementado.** A spec pede MFA opcional/obrigatório; fica para uma fatia seguinte.
@@ -545,17 +678,20 @@ Mutação de RLS: removendo o escopo de `tasks_select` e de `automation_flows_se
 | Item | Situação |
 |---|---|
 | Migrations aplicam em Postgres 16 limpo | verificado |
-| Testes pgTAP (427 testes: fundação, cadastros, funil, suporte/WhatsApp e tarefas/automações) | 427/427 |
+| Testes pgTAP (554 testes: fundação 42, convites 24, cadastros 72, funil 69, suporte/WhatsApp 112, tarefas/automações 108, integrações 127) | 554/554 |
 | Mutação na regra de escopo é detectada pelos testes | verificado |
-| Testes unitários do frontend (102, em 11 arquivos) | 102/102 |
+| Testes unitários do frontend (142, em 13 arquivos) | 142/142 |
 | Build de produção e verificação de tipos | passando |
 | Telas de login em desktop e celular (sem overflow horizontal, sem erros de console) | verificado |
 | Fluxos autenticados (empresas, administração, convites, aceite, equipes, auditoria, mobile) contra PostgREST local | verificado: 29/29 |
 | Suporte e WhatsApp (UI e API, dois tenants, quatro papéis, 390 px) contra PostgREST local | verificado: 39/39 |
 | Tarefas e automações (UI e API, dois tenants, quatro papéis, 390 px) contra PostgREST local | verificado: 41/41 |
-| Regressão: fundação 29/29, cadastros 55/55, funil 63/63, suporte 39/39 | verificado |
+| Integrações e API pública (UI e API, chaves, webhooks, entrada, dois tenants, 390 px) contra PostgREST local | verificado: 52/52 |
+| Regressão: fundação 29/29, cadastros 55/55, funil 63/63, suporte 39/39, tarefas 41/41, integrações 52/52 | verificado |
 | Mutação de RLS em suporte e conversas detectada | verificado: 5 falhas |
 | Mutação de RLS em tarefas e fluxos detectada | verificado: 3 falhas |
+| Mutação de RLS em integrações (`webhook_endpoints` sem `has_permission`; `api_keys` com `using (true)`) | verificado: 1 e 2 falhas, restaurado |
+| Edge Functions de webhook (saída e entrada) implantadas e exercitadas em HTTP real | **não verificado** |
 | Projeto Supabase hospedado (GoTrue real, e-mails de confirmação, MFA) | **não verificado** |
 
 Os fluxos autenticados dependem de PostgREST/GoTrue. Não foi possível executá-los neste ambiente.
