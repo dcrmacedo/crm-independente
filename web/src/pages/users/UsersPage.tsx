@@ -113,7 +113,7 @@ export function UsersPage() {
 
       <Toolbar label="Pesquisar e filtrar usuários">
         <div className="field toolbar__search">
-          <label htmlFor="busca-usuarios">Pesquisar</label>
+          <label htmlFor="busca-usuarios">Pesquisar por nome ou e-mail</label>
           <input id="busca-usuarios" type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <div className="field">

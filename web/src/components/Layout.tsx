@@ -26,6 +26,8 @@ export function Layout() {
     { to: '/crm/funil', label: 'Funil', visible: can('pipeline', 'view') },
     { to: '/crm/oportunidades', label: 'Oportunidades', visible: can('pipeline', 'view') },
     { to: '/crm/suporte', label: 'Suporte', visible: can('support', 'view') },
+    { to: '/crm/tarefas', label: 'Tarefas', visible: can('activities', 'view') },
+    { to: '/crm/automacoes', label: 'Automações', visible: can('automation', 'view') },
     { to: '/crm/conversas', label: 'Conversas', visible: can('inbox', 'view') },
     { to: '/crm/whatsapp', label: 'WhatsApp', visible: can('integrations', 'view') },
     { to: '/usuarios', label: 'Usuários', visible: can('administration', 'view') },

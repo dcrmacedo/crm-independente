@@ -55,8 +55,8 @@ export function CompaniesListPage() {
       />
       <Toolbar label="Pesquisar e filtrar empresas">
         <div className="field toolbar__search">
-          <label htmlFor="busca-empresas">Pesquisar</label>
-          <input id="busca-empresas" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Nome, CNPJ ou e-mail" />
+          <label htmlFor="busca-empresas">Pesquisar por nome, CNPJ ou e-mail</label>
+          <input id="busca-empresas" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Ex.: Acme ou 11.222.333/0001-81" />
         </div>
         <div className="field">
           <label htmlFor="filtro-status-empresa">Situação</label>

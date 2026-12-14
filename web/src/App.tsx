@@ -32,6 +32,12 @@ import { OpportunityDetailPage } from './pages/funil/OpportunityDetailPage';
 import { PipelineSettingsPage } from './pages/funil/PipelineSettingsPage';
 import { UsersPage } from './pages/users/UsersPage';
 import { UserDetailPage } from './pages/users/UserDetailPage';
+import { TasksListPage } from './pages/tasks/TasksListPage';
+import { TaskFormPage } from './pages/tasks/TaskFormPage';
+import { TaskDetailPage } from './pages/tasks/TaskDetailPage';
+import { AutomationsListPage } from './pages/automation/AutomationsListPage';
+import { AutomationFormPage } from './pages/automation/AutomationFormPage';
+import { AutomationDetailPage } from './pages/automation/AutomationDetailPage';
 
 /** Exige sessão. Sem sessão, envia para o login e preserva o destino. */
 function RequireAuth({ children }: { children: ReactElement }) {
@@ -95,6 +101,14 @@ export default function App() {
         <Route path="crm/suporte/novo" element={<TicketFormPage />} />
         <Route path="crm/suporte/:id" element={<TicketDetailPage />} />
         <Route path="crm/suporte/:id/editar" element={<TicketFormPage />} />
+        <Route path="crm/tarefas" element={<TasksListPage />} />
+        <Route path="crm/tarefas/novo" element={<TaskFormPage />} />
+        <Route path="crm/tarefas/:id" element={<TaskDetailPage />} />
+        <Route path="crm/tarefas/:id/editar" element={<TaskFormPage />} />
+        <Route path="crm/automacoes" element={<AutomationsListPage />} />
+        <Route path="crm/automacoes/novo" element={<AutomationFormPage />} />
+        <Route path="crm/automacoes/:id" element={<AutomationDetailPage />} />
+        <Route path="crm/automacoes/:id/editar" element={<AutomationFormPage />} />
         <Route path="crm/conversas" element={<ConversationsPage />} />
         <Route path="crm/whatsapp" element={<WhatsappAccountsPage />} />
         <Route path="usuarios" element={<UsersPage />} />

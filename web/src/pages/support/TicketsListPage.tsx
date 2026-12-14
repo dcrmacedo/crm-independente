@@ -92,7 +92,7 @@ export function TicketsListPage() {
       />
       <Toolbar label="Pesquisar e filtrar chamados">
         <div className="field toolbar__search">
-          <label htmlFor="busca-chamados">Pesquisar</label>
+          <label htmlFor="busca-chamados">Pesquisar por assunto ou número</label>
           <input id="busca-chamados" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Ex.: relatório ou 12" />
         </div>
         <div className="field">

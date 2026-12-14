@@ -1,10 +1,11 @@
-# CRM independente — Fase 1 (Fundação) + Etapa 03 (Cadastros) + Etapa 04 (Funil) + Etapa 05 (Suporte e WhatsApp)
+# CRM independente — Fase 1 (Fundação) + Etapa 03 (Cadastros) + Etapa 04 (Funil) + Etapa 05 (Suporte e WhatsApp) + Etapa 06 (Tarefas e Automações)
 
 Primeira fatia da Fase 1 da especificação "CRM Independente" (v1.0): base multiempresa segura,
 autenticação, RBAC, auditoria, equipes, convites e layout base responsivo.
 
-**Fora destas etapas (não implementado):** leads, comunicação de marketing, automações, propostas,
-relatórios, IA, base de conhecimento, anexos de chamados e integração ativa com WhatsApp. Nenhuma integração
+**Fora destas etapas (não implementado):** leads, comunicação de marketing, propostas,
+relatórios, IA, base de conhecimento, anexos de chamados, lembretes enviados por canal, sincronização de
+calendário e integração ativa com WhatsApp. Nenhuma integração
 com GTM, cardápio ou qualquer plataforma proprietária foi criada. Sistemas externos entrarão somente
 por adaptadores em fases futuras.
 
@@ -21,9 +22,10 @@ supabase/
     20261212000700 / 800                     funil: funis, etapas, oportunidades
     20261212000900 / 910                     suporte: chamados, comentários, histórico
     20261212000920 / 930                     WhatsApp: contas, conversas, mensagens, consentimento, webhook
-  tests/                   testes pgTAP (01 a 05, por módulo)
+    20261212001000 / 1010 / 1020             tarefas, automações (fluxos, execuções) e motor com RLS e auditoria
+  tests/                   testes pgTAP (01 a 06, por módulo)
   functions/               Edge Function do webhook do WhatsApp (NÃO implantada) e núcleo compartilhado
-  local/                   SOMENTE testes locais: shim do Supabase Auth e seeds e2e
+  local/                   SOMENTE testes locais: shim do Supabase Auth e seeds e2e (04, 05, 06)
 scripts/test-db.sh         aplica migrations e executa pgTAP
 web/                       frontend React + Vite + TypeScript
 ```
@@ -405,13 +407,129 @@ faz 5 testes da suíte 05 falharem (3 em chamados, 2 em conversas), como esperad
 - **Envio não é transmitido:** mensagens ficam em `queued`. Não há worker, fila com retry, backoff ou
   dead-letter implementados. As colunas `attempts`, `last_error` e `status` estão prontas para isso.
 - **Sem modelos de mensagem** fora da janela de 24 horas.
-- **Normalização de telefone:** números brasileiros com 10 ou 11 dígitos sem DDI recebem `+55`.
-  Premissa a confirmar com o cliente.
+- **Normalização de telefone (confirmada pelo David):** números com 10 ou 11 dígitos sem DDI recebem `+55`.
+  Números com DDI são usados como estão. Os contatos gravam só dígitos; `to_e164` não aceita máscara
+  (ex.: `(11) 99999-0001` resulta em nulo), então inserções diretas no banco devem enviar apenas dígitos.
 - **Anexos, base de conhecimento, checklist de implantação e saúde do cliente** (especificação, seção 11)
   não foram implementados.
 - **SLA:** é um prazo informado pelo usuário. Não há motor de políticas de SLA nem horas inventadas.
 - **Duplicidade concorrente de contato** continua dependendo de trigger (pendência da Etapa 03).
 - **Validado apenas localmente** (PostgREST e GoTrue locais, Chromium). Não validado no projeto hospedado.
+
+## Etapa 06 — Tarefas e automações
+
+### O que foi entregue
+
+- **Tarefas** — tabela `tasks`: título (3 a 160), descrição (até 4000), tipo (retorno, ligação, reunião,
+  demonstração, visita, e-mail, proposta, personalizada), prioridade (baixa, média, alta, urgente), situação
+  (pendente, concluída, cancelada), prazo, lembrete (antes do prazo), duração (5 a 1440 min), responsável e
+  vínculos opcionais com empresa, contato, oportunidade e chamado. Origem `manual` ou `automacao`.
+- **Visões** — abertas, hoje, atrasadas, concluídas e todas. Busca por título, ordenação e paginação.
+- **Automações** — tabela `automation_flows`: nome único por conta, gatilho, até 5 condições (todas
+  precisam valer) e até 5 ações em ordem. Situação: rascunho, ativo, pausado. Desativação lógica.
+- **Gatilhos**: etapa da oportunidade alterada, oportunidade ganha, oportunidade perdida, chamado criado,
+  situação do chamado alterada, tarefa concluída.
+- **Ações**: criar tarefa (com prazo em horas), definir responsável (oportunidade ou chamado) e definir
+  prioridade do chamado.
+- **Execuções** — tabela `automation_executions`: uma linha por fluxo e evento, com versão do fluxo, resultado
+  (sucesso, falha, ignorada), condições avaliadas, resultado de cada ação e código de erro. Somente leitura.
+- **Versionamento** — alterar gatilho, condições ou ações cria a próxima versão. Execuções guardam a versão usada.
+- **Simulação** — mostra o que o fluxo faria com um exemplo de evento. Não grava nem cria nada.
+- **Duplicação** — cria cópia em rascunho.
+
+### Rotas e menu
+
+| Rota | Quem vê |
+|---|---|
+| `/crm/tarefas`, `/crm/tarefas/novo`, `/crm/tarefas/:id`, `/crm/tarefas/:id/editar` | `activities.view` (criar/editar: `activities.create`/`edit`) |
+| `/crm/automacoes`, `/crm/automacoes/:id` | `automation.view` |
+| `/crm/automacoes/novo`, `/crm/automacoes/:id/editar`, ativar, pausar, duplicar, desativar | `automation.configure` |
+
+Itens de menu "Tarefas" e "Automações" aparecem só quando a permissão existe. Sem permissão, a tela mostra
+"Sem permissão" e nenhum dado é carregado.
+
+### Migrations incrementais
+
+| Arquivo | Conteúdo |
+|---|---|
+| `20261212001000_tarefas_schema.sql` | Tabela `tasks`, constraints de prazo/lembrete/conclusão, vínculos com FK composta, índices |
+| `20261212001010_automacao_schema.sql` | Tabelas `automation_flows` e `automation_executions`, chave de idempotência |
+| `20261212001020_tarefas_automacao_rls_motor.sql` | Permissões novas em `role_permissions` (`ON CONFLICT DO NOTHING`), RLS, auditoria, validação de definições, versionamento, motor, RPCs de simulação e duplicação |
+
+O SQL único para aplicar no projeto hospedado depois de `930` é `05_crm_etapa06_incremental.sql`, com
+`begin;`/`commit;`, somente com estes três arquivos. Não aplicado no projeto hospedado.
+
+### Regras de segurança implementadas
+
+- `tenant_id` em todas as tabelas; FKs compostas `(tenant_id, id)` impedem vínculo entre tenants.
+- RLS em `tasks`, `automation_flows` e `automation_executions`, por papel e escopo (tenant, equipe, próprio).
+- Tarefa: DELETE físico não é concedido ao cliente. Origem e `tenant_id` não podem ser alterados pelo cliente.
+  Vínculos só aceitos quando o usuário pode ver o registro vinculado.
+- Tarefa nova não nasce concluída. Conclusão e cancelamento preenchem `completed_at` pelo banco.
+- Fluxo: a validação de condições e ações roda no banco. Campos e operadores são limitados por gatilho.
+  `set_owner` só aceita membro ativo do mesmo tenant. Fluxos nascem em rascunho, versão 1.
+- Execuções: sem escrita pelo cliente.
+- Auditoria registra somente nomes de campos e ações (`task.updated`, `automation.flow_updated` etc.).
+  Título, descrição, condições com valores e resultados de ação não entram no log.
+- Motor executa dentro da mesma transação do evento: falha de uma ação é registrada e não desfaz a mudança
+  original. Profundidade máxima de 3 (uma automação que dispara outra não entra em laço).
+- Idempotência: `unique (tenant_id, flow_id, event_key)`. A chave inclui a etapa, o estado ou a transação, então
+  o mesmo evento não gera duas execuções.
+- Funções internas (`run_automations`, gatilhos) não são executáveis por `anon` nem `authenticated`.
+
+### Testes desta etapa
+
+```bash
+# Banco: 427 testes no total (01: 42; 02: 24; 03: 72; 04: 69; 05: 112; 06 tarefas e automações: 108)
+scripts/test-db.sh --local
+# Frontend: 102 testes unitários (11 arquivos), incluindo tarefas e fluxos
+cd web && npx vitest run
+# Tipos e build
+cd web && npm run build
+# Roteiro ponta a ponta de tarefas e automações (local, dois tenants, quatro papéis, API e UI)
+JWT_SECRET=<segredo de teste> scripts/e2e-tarefas-local-run.sh
+```
+
+Resultados desta rodada (ambiente local, Postgres 16 e Chromium): banco **427/427**, unitários **102/102**,
+ponta a ponta de tarefas e automações **41/41**. Regressão: fundação **29/29**, cadastros **55/55**,
+funil **63/63**, suporte e WhatsApp **39/39**.
+
+Mutação de RLS: removendo o escopo de `tasks_select` e de `automation_flows_select`, 3 testes falharam
+(vendedora e suporte viam tarefa do gestor; vendedora via fluxos). Não foi feita mutação em
+`automation_executions` nem em `tasks` de atualização.
+
+### Validação manual (projeto de homologação, depois da aplicação do SQL)
+
+1. Como administrador, criar automação "Chamado urgente vira tarefa": gatilho chamado criado, ação criar tarefa.
+   Confirmar que nasce em rascunho.
+2. Simular com `{"priority": "urgente"}`: deve informar que nada foi gravado.
+3. Ativar a automação e abrir um chamado urgente. Confirmar a tarefa criada com origem automação e a
+   execução "Sucesso" em "Execuções recentes".
+4. Pausar, editar uma ação (nova versão v2) e confirmar que a execução antiga mantém a versão anterior.
+5. Como vendedora: criar tarefa, concluir, reabrir. Confirmar que a tarefa do gestor não aparece.
+6. Como vendedora: `/crm/automacoes` mostra "Sem permissão".
+7. Como leitura: ver tarefas e automações, sem botões de criar ou editar.
+8. Em celular de 390 px, `/crm/tarefas` e `/crm/automacoes` sem rolagem horizontal.
+
+### Limitações desta etapa
+
+- **Sem fila, retry, backoff nem dead-letter.** As automações executam de forma síncrona, na mesma transação do
+  evento. Uma falha de ação fica registrada, mas não é reprocessada automaticamente. A spec prevê fila confiável;
+  isso fica para uma etapa de infraestrutura.
+- **Condições somente em E (AND).** Grupos OU ainda não existem.
+- **Sem espera, atraso ou ramificação** nas ações.
+- **Sem gatilhos por data ou horário, aniversário ou inatividade.**
+- **Lembretes são gravados mas não enviados.** Não há canal de notificação (e-mail, push ou WhatsApp) nesta etapa.
+- **Sem sincronização de calendário** (Google ou Outlook).
+- **Sem ações de envio de mensagem ou de webhook.** Dependem da decisão de provedor do WhatsApp (especificação, seção 25).
+- **Nome de automação único por conta.**
+- **Duplicidade de contato entre cadastros simultâneos** continua pendente, herdada da Etapa 03.
+- **Permissão de suporte do gestor.** Na matriz de seed, o gestor não cria nem edita chamados (só visualiza e
+  exclui). Os testes criam chamados como administrador. Esta é uma decisão de permissão a confirmar, não
+  alterada nas migrations anteriores.
+- **Testes de página:** as telas de tarefas e automações não têm testes unitários próprios. A cobertura de tela é
+  o roteiro ponta a ponta e os testes de lógica (`tasks.ts`, `flows.ts`).
+- **Não validado no projeto hospedado.** Nada foi aplicado nele nesta etapa.
 
 ## Limitações conhecidas (desta fatia)
 
@@ -427,15 +545,17 @@ faz 5 testes da suíte 05 falharem (3 em chamados, 2 em conversas), como esperad
 | Item | Situação |
 |---|---|
 | Migrations aplicam em Postgres 16 limpo | verificado |
-| Testes pgTAP (319 testes: fundação, cadastros, funil e suporte/WhatsApp) | passando |
+| Testes pgTAP (427 testes: fundação, cadastros, funil, suporte/WhatsApp e tarefas/automações) | 427/427 |
 | Mutação na regra de escopo é detectada pelos testes | verificado |
-| Testes unitários do frontend (74) | passando |
+| Testes unitários do frontend (102, em 11 arquivos) | 102/102 |
 | Build de produção e verificação de tipos | passando |
 | Telas de login em desktop e celular (sem overflow horizontal, sem erros de console) | verificado |
 | Fluxos autenticados (empresas, administração, convites, aceite, equipes, auditoria, mobile) contra PostgREST local | verificado: 29/29 |
 | Suporte e WhatsApp (UI e API, dois tenants, quatro papéis, 390 px) contra PostgREST local | verificado: 39/39 |
-| Regressão: fundação 29/29, cadastros 55/55, funil 63/63 | verificado |
+| Tarefas e automações (UI e API, dois tenants, quatro papéis, 390 px) contra PostgREST local | verificado: 41/41 |
+| Regressão: fundação 29/29, cadastros 55/55, funil 63/63, suporte 39/39 | verificado |
 | Mutação de RLS em suporte e conversas detectada | verificado: 5 falhas |
+| Mutação de RLS em tarefas e fluxos detectada | verificado: 3 falhas |
 | Projeto Supabase hospedado (GoTrue real, e-mails de confirmação, MFA) | **não verificado** |
 
 Os fluxos autenticados dependem de PostgREST/GoTrue. Não foi possível executá-los neste ambiente.

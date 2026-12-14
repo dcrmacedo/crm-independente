@@ -108,8 +108,8 @@ export function OpportunitiesListPage() {
           <Toolbar label="Pesquisar e filtrar oportunidades">
             <PipelineSelect pipelines={funnel.pipelines} value={selectedId} onChange={funnel.setPipeline} />
             <div className="field toolbar__search">
-              <label htmlFor="busca-opp">Pesquisar</label>
-              <input id="busca-opp" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Ex.: Renovação" />
+              <label htmlFor="busca-opp">Pesquisar por título</label>
+              <input id="busca-opp" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Ex.: Renovação anual" />
             </div>
             <div className="field">
               <label htmlFor="f-etapa">Etapa</label>
