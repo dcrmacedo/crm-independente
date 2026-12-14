@@ -38,6 +38,8 @@ import { TaskDetailPage } from './pages/tasks/TaskDetailPage';
 import { AutomationsListPage } from './pages/automation/AutomationsListPage';
 import { AutomationFormPage } from './pages/automation/AutomationFormPage';
 import { AutomationDetailPage } from './pages/automation/AutomationDetailPage';
+import { DashboardPage } from './pages/reports/DashboardPage';
+import { ReportsPage } from './pages/reports/ReportsPage';
 import { IntegrationsPage } from './pages/integrations/IntegrationsPage';
 import { ApiKeyFormPage } from './pages/integrations/ApiKeyFormPage';
 import { WebhookFormPage } from './pages/integrations/WebhookFormPage';
@@ -120,6 +122,8 @@ export default function App() {
         <Route path="crm/integracoes/webhooks/:id" element={<WebhookDetailPage />} />
         <Route path="crm/integracoes/webhooks/:id/editar" element={<WebhookFormPage />} />
         <Route path="crm/integracoes/entrada/nova" element={<InboundSourceFormPage />} />
+        <Route path="crm/painel" element={<DashboardPage />} />
+        <Route path="crm/relatorios" element={<ReportsPage />} />
         <Route path="crm/conversas" element={<ConversationsPage />} />
         <Route path="crm/whatsapp" element={<WhatsappAccountsPage />} />
         <Route path="usuarios" element={<UsersPage />} />

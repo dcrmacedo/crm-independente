@@ -21,6 +21,8 @@ export function Layout() {
 
   const items: NavItem[] = [
     { to: '/', label: 'Visão geral', visible: can('dashboard', 'view') },
+    { to: '/crm/painel', label: 'Painel comercial', visible: can('dashboard', 'view') },
+    { to: '/crm/relatorios', label: 'Relatórios', visible: can('reports', 'view') },
     { to: '/crm/empresas', label: 'Empresas', visible: can('companies', 'view') },
     { to: '/crm/contatos', label: 'Contatos', visible: can('contacts', 'view') },
     { to: '/crm/funil', label: 'Funil', visible: can('pipeline', 'view') },

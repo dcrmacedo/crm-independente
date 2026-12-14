@@ -1,4 +1,4 @@
-# CRM independente — Fase 1 (Fundação) + Etapa 03 (Cadastros) + Etapa 04 (Funil) + Etapa 05 (Suporte e WhatsApp) + Etapa 06 (Tarefas e Automações) + Etapa 07 (Integrações e API pública)
+# CRM independente — Fase 1 (Fundação) + Etapa 03 (Cadastros) + Etapa 04 (Funil) + Etapa 05 (Suporte e WhatsApp) + Etapa 06 (Tarefas e Automações) + Etapa 07 (Integrações e API pública) + Etapa 08 (Relatórios e dashboard)
 
 Primeira fatia da Fase 1 da especificação "CRM Independente" (v1.0): base multiempresa segura,
 autenticação, RBAC, auditoria, equipes, convites e layout base responsivo.
@@ -664,6 +664,107 @@ JWT_SECRET=<segredo-de-teste-local> scripts/e2e-integracoes-local-run.sh
 - **Dispatcher sem agendamento**: o job que chama `webhook-dispatcher` precisa ser configurado no
   projeto de homologação, o que ainda não foi feito.
 
+## Etapa 08 — Relatórios e dashboard
+
+Entrega desta etapa: painel comercial com indicadores de vendas, funil, suporte, tarefas e conversas;
+relatórios por aba com filtros de período, responsável, etapa e situação; gráficos de barras acessíveis;
+exportação CSV auditada. Não há tabela nova nem política alterada.
+
+### Migrations (aplicar sobre 100–1060, uma única vez)
+
+- `20261212001070_relatorios_dashboard.sql`:
+  - Índices de apoio (`tickets`, `whatsapp_conversations`, `whatsapp_messages`, `opportunities`).
+  - Funções de agregação `*_core` (SQL, `SECURITY INVOKER`): `report_sales_core`, `report_tickets_core`,
+    `report_tasks_core`, `report_conversations_core`. Elas leem as tabelas de negócio e o RLS existente
+    filtra as linhas pelo usuário que chama (tenant, escopo own/team/tenant e permissão de módulo).
+  - Funções públicas (plpgsql, `SECURITY INVOKER`): `report_sales`, `report_tickets`, `report_tasks`,
+    `report_conversations` (exigem `reports.view`) e `report_dashboard` (exige `dashboard.view`).
+  - `register_report_export`: registra a exportação na auditoria. É a **única** função de relatório
+    `SECURITY DEFINER`, porque `record_audit` não é executável por `authenticated`; a guarda
+    `reports.export` roda dentro dela, antes de qualquer escrita.
+
+Nenhuma política existente foi removida, enfraquecida ou recriada. `anon` não executa nenhuma função
+de relatório. Arquivo único para o SQL Editor: `07_crm_etapa08_incremental.sql` (entre `begin;` e `commit;`).
+
+### Rotas (interface)
+
+| Rota | Quem acessa | Função |
+|---|---|---|
+| `/crm/painel` | `dashboard.view` | Indicadores de vendas, suporte, tarefas e conversas; filtros de período e responsável |
+| `/crm/relatorios` | `reports.view` | Abas por módulo (Vendas, Suporte, Tarefas, Conversas) e exportação |
+
+Abas e seções só aparecem para quem tem o módulo de origem (`pipeline`, `support`, `activities`, `inbox`).
+Sem o módulo, a seção mostra "Sem permissão para ver …" e nenhum dado.
+
+### Regras de cálculo
+
+- **Período (America/Sao_Paulo):** intervalo fechado de datas. "Últimos N dias" inclui hoje.
+- **Data de referência:** vendas usam `won_at` (ganhas), `lost_at` (perdidas) ou `created_at` (abertas).
+  Chamados usam `created_at`. Tarefas usam `due_at` (ou `created_at` sem prazo). Conversas usam
+  `created_at`; mensagens, a data de ocorrência.
+- **Previsão ponderada:** soma de `valor × probabilidade` das oportunidades abertas.
+- **Conversão:** ganhas ÷ (ganhas + perdidas), no período.
+- **SLA vencido:** chamado aberto com `sla_due_at` no passado.
+- **Taxa de resolução (chamados):** resolvidos e fechados ÷ total do período.
+- **Conclusão (tarefas):** concluídas ÷ (concluídas + canceladas).
+- **Vencidas:** tarefas pendentes com prazo no passado.
+
+### Exportação
+
+- Exporta a tabela exibida na aba (vendas por responsável ou por etapa; suporte, tarefas ou conversas
+  por responsável).
+- Ordem: 1) `register_report_export` grava na auditoria `report.exported` com `{"rows": N}`; 2) só então
+  o arquivo é baixado. Se a auditoria falhar, nenhum arquivo é gerado.
+- Formato: separador `;`, quebra CRLF, números com vírgula decimal, BOM UTF-8 (abre com acentos no Excel).
+- Proteção contra injeção de fórmula: textos que começam com `=`, `+`, `-`, `@` ou tabulação recebem apóstrofo.
+- Nome do arquivo: `relatorio-<aba>-<início>-<fim>.csv`, só com caracteres seguros.
+
+### Gráficos
+
+Barras horizontais em HTML e CSS (`components/charts/BarList.tsx`), sem biblioteca nova. Cada linha tem
+rótulo e valor em texto, e a barra é decorativa (`aria-hidden`). A informação não depende de cor nem de
+leitura visual da largura. Os cartões de indicador usam `<strong>` com rótulo em texto.
+
+### Como testar
+
+```bash
+# Banco: aplica migrations e roda pgTAP (inclui 08_relatorios.sql: 88 testes)
+scripts/test-db.sh --local
+
+# Unitários do frontend (inclui relatórios: períodos, CSV, formatação)
+cd web && npx vitest run
+
+# Tipos e build
+cd web && npx tsc --noEmit && npm run build
+
+# Ponta a ponta de relatórios (local; PostgREST + proxy + Vite; requer JWT_SECRET de teste)
+JWT_SECRET=<segredo-de-teste-local> scripts/e2e-relatorios-local-run.sh
+```
+
+### Roteiro de validação manual (projeto de homologação)
+
+1. Como administrador, abra `/crm/painel`. Confira "Valor em aberto" e "Previsão ponderada" contra o funil.
+2. Troque o período para "Últimos 7 dias" e confirme que os números mudam.
+3. Em `/crm/relatorios`, aba Vendas, agrupe por etapa e depois por responsável.
+4. Clique em "Exportar CSV", abra o arquivo no Excel e confira o cabeçalho e os acentos.
+5. Em "Administração", na auditoria, confirme que aparece `report.exported` com só a quantidade de linhas.
+6. Entre como vendedor: `/crm/relatorios` mostra "Sem permissão"; o painel mostra só as próprias vendas.
+7. Entre como suporte: o painel mostra os chamados e "Sem permissão" para o funil.
+8. Em 390 px, abra `/crm/painel` e `/crm/relatorios` e confira que não há rolagem horizontal.
+
+### Limitações desta etapa
+
+- **Exportação só em CSV.** Não há PDF nem agendamento de envio.
+- **Sem comparação entre períodos** e sem metas.
+- **Auditoria de exportação** registra só nome e quantidade de linhas. Quem exportou está no registro
+  (`actor_id`), mas o conteúdo exportado não é guardado.
+- **Aviso de build**: o Vite emite aviso de tamanho de bloco (não bloqueante). Não foi tratado nesta etapa.
+- **Volume**: as consultas não foram medidas com grandes volumes. A tela limita as tabelas por responsável
+  e etapa, não há paginação nos relatórios.
+- **Funções `*_core` executáveis por `authenticated`**: são necessárias porque as funções públicas são
+  `SECURITY INVOKER`. Chamadas diretas continuam sob RLS, mas não verificam a permissão do módulo `reports`.
+  A verificação de módulo fica nas funções públicas.
+
 ## Limitações conhecidas (desta fatia)
 
 - **MFA não implementado.** A spec pede MFA opcional/obrigatório; fica para uma fatia seguinte.
@@ -678,20 +779,23 @@ JWT_SECRET=<segredo-de-teste-local> scripts/e2e-integracoes-local-run.sh
 | Item | Situação |
 |---|---|
 | Migrations aplicam em Postgres 16 limpo | verificado |
-| Testes pgTAP (554 testes: fundação 42, convites 24, cadastros 72, funil 69, suporte/WhatsApp 112, tarefas/automações 108, integrações 127) | 554/554 |
+| Testes pgTAP (642 testes: fundação 42, convites 24, cadastros 72, funil 69, suporte/WhatsApp 112, tarefas/automações 108, integrações 127, relatórios 88) | 642/642 |
 | Mutação na regra de escopo é detectada pelos testes | verificado |
-| Testes unitários do frontend (142, em 13 arquivos) | 142/142 |
+| Testes unitários do frontend (158, em 14 arquivos) | 158/158 |
 | Build de produção e verificação de tipos | passando |
 | Telas de login em desktop e celular (sem overflow horizontal, sem erros de console) | verificado |
 | Fluxos autenticados (empresas, administração, convites, aceite, equipes, auditoria, mobile) contra PostgREST local | verificado: 29/29 |
 | Suporte e WhatsApp (UI e API, dois tenants, quatro papéis, 390 px) contra PostgREST local | verificado: 39/39 |
 | Tarefas e automações (UI e API, dois tenants, quatro papéis, 390 px) contra PostgREST local | verificado: 41/41 |
 | Integrações e API pública (UI e API, chaves, webhooks, entrada, dois tenants, 390 px) contra PostgREST local | verificado: 52/52 |
+| Relatórios e dashboard (números da tela iguais ao banco por papel, exportação auditada, 390 px) contra PostgREST local | verificado: 44/44 |
 | Regressão: fundação 29/29, cadastros 55/55, funil 63/63, suporte 39/39, tarefas 41/41, integrações 52/52 | verificado |
 | Mutação de RLS em suporte e conversas detectada | verificado: 5 falhas |
 | Mutação de RLS em tarefas e fluxos detectada | verificado: 3 falhas |
 | Mutação de RLS em integrações (`webhook_endpoints` sem `has_permission`; `api_keys` com `using (true)`) | verificado: 1 e 2 falhas, restaurado |
+| Mutação em relatórios: guarda de permissão removida de `report_sales`; `opportunities_select` com `using (true)` | verificado: 6 e 8 falhas, restaurado |
 | Edge Functions de webhook (saída e entrada) implantadas e exercitadas em HTTP real | **não verificado** |
+| Relatórios com volume grande (milhares de oportunidades) | **não verificado** |
 | Projeto Supabase hospedado (GoTrue real, e-mails de confirmação, MFA) | **não verificado** |
 
 Os fluxos autenticados dependem de PostgREST/GoTrue. Não foi possível executá-los neste ambiente.
