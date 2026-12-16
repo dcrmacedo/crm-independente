@@ -394,3 +394,20 @@ input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; min-hei
 .inbox .state--empty { min-height: 420px; }
 .form-grid { align-items: start; max-width: 820px; }
 .inbox .state--empty { height: 480px; min-height: 480px; }
+
+/* ---------- Correções da terceira análise (16/12) ---------- */
+/* Busca da toolbar mais larga que os filtros; rótulo pode quebrar sem sobrepor. */
+.toolbar .toolbar__search { flex: 1 1 320px; min-width: 260px; max-width: 420px; }
+.toolbar .field label { white-space: normal; }
+/* Título de seção à esquerda, botão à direita (Integrações). */
+.card > .form-actions:has(> h2) { justify-content: space-between; }
+.card > .form-actions > h2 { margin: 0; }
+/* Formulário em linha compacto: campo e botão juntos, sem vão (Administração). */
+.form--inline { grid-template-columns: minmax(240px, 480px) auto; justify-content: start; align-items: end; }
+@media (max-width: 640px) { .form--inline { grid-template-columns: 1fr; } }
+/* Botão comum com caixa visível, igual aos demais. */
+.btn { border-color: var(--color-border); background: var(--color-surface); }
+.btn--primary { border-color: transparent; }
+/* Botão dentro de grade de formulário no tamanho do conteúdo (Privacidade). */
+.form-grid .field > .btn { justify-self: start; }
+.form-grid .field:has(> .btn) { align-self: end; }

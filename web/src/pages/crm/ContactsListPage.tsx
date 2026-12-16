@@ -92,7 +92,7 @@ export function ContactsListPage() {
       />
       <Toolbar label="Pesquisar e filtrar contatos">
         <div className="field toolbar__search">
-          <label htmlFor="busca-contatos">Pesquisar por nome, e-mail ou telefone</label>
+          <label htmlFor="busca-contatos">Pesquisar</label>
           <input id="busca-contatos" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Ex.: Ana ou 11988887777" />
         </div>
         <div className="field">
