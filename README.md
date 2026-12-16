@@ -1,4 +1,4 @@
-# CRM independente — Fase 1 (Fundação) + Etapa 03 (Cadastros) + Etapa 04 (Funil) + Etapa 05 (Suporte e WhatsApp) + Etapa 06 (Tarefas e Automações) + Etapa 07 (Integrações e API pública) + Etapa 08 (Relatórios e dashboard)
+# CRM independente — Fase 1 (Fundação) + Etapa 03 (Cadastros) + Etapa 04 (Funil) + Etapa 05 (Suporte e WhatsApp) + Etapa 06 (Tarefas e Automações) + Etapa 07 (Integrações e API pública) + Etapa 08 (Relatórios e dashboard) + Etapa 09 (Segurança, LGPD e auditoria)
 
 Primeira fatia da Fase 1 da especificação "CRM Independente" (v1.0): base multiempresa segura,
 autenticação, RBAC, auditoria, equipes, convites e layout base responsivo.
@@ -765,6 +765,159 @@ JWT_SECRET=<segredo-de-teste-local> scripts/e2e-relatorios-local-run.sh
   `SECURITY INVOKER`. Chamadas diretas continuam sob RLS, mas não verificam a permissão do módulo `reports`.
   A verificação de módulo fica nas funções públicas.
 
+## Etapa 09 — Segurança, LGPD e auditoria
+
+Entrega desta etapa: revisão de RLS, RBAC, funções `SECURITY DEFINER` e grants; trilha de auditoria
+consultável e exportável; direitos do titular (exportação, exclusão lógica e anonimização) com registro;
+consentimento e base legal por contato; retenção e expurgo configuráveis; controle de inatividade da
+sessão, política de senha e cabeçalhos de segurança no que o frontend controla.
+
+### Migrations (aplicar sobre 100–1070, uma única vez)
+
+- `20261212001080_seguranca_grants_auditoria.sql`:
+  - **Grants:** revoga `EXECUTE` de `PUBLIC` e `anon` em todas as funções de `public`, exceto `api_v1_*`
+    (API pública com `x-api-key`). `authenticated` e `service_role` recebem de volta **exatamente** o que
+    já tinham antes (o loop registra o privilégio antes de revogar). Sem isso, `authenticated` perderia
+    helpers usados em checks, como `valid_tags`.
+  - **Política RESTRICTIVE em `audit_logs`** (`audit_logs_titular_admin`): eventos `lgpd.*`,
+    `contact.consent*`, `privacy.*` e `retention.*` só aparecem para administradores. As políticas por
+    entidade existentes (contatos, empresas etc.) liberam a linha a quem vê o registro; a restrictive se
+    soma (AND) a elas, sem alterá-las.
+  - `audit_search` (`SECURITY INVOKER`, paginação, filtros de período, ação, entidade e responsável; exige
+    `administration.admin`), `audit_actions` e `register_privacy_export` (`SECURITY DEFINER` com guarda
+    interna; grava só o tipo e a quantidade).
+- `20261212001090_lgpd_titular_consentimento.sql`:
+  - Colunas `deleted_at` e `anonymized_at` em `contacts` (sem grant de escrita para o cliente).
+  - `contact_consents` (uma linha por contato e finalidade: `comercial`, `marketing`, `atendimento`; base
+    legal `consentimento`, `execucao_contrato`, `legitimo_interesse`, `obrigacao_legal`; origem).
+  - `lgpd_requests`: registro de cada ato (exportação, exclusão lógica, anonimização), com justificativa
+    de 10 a 500 caracteres e contagens.
+  - Funções: `record_contact_consent`, `lgpd_export_contact`, `lgpd_delete_contact`,
+    `lgpd_anonymize_contact`. A guarda `lgpd_guard` exige administrador, justificativa, contato do próprio
+    tenant e, quando aplicável, contato ainda não anonimizado. `lgpd_guard` não é executável pelo cliente.
+  - Trigger de conversas: a identificação da conversa continua protegida; há uma exceção **somente** para
+    a troca de telefone feita dentro de `lgpd_anonymize_contact`, controlada por uma variável de transação
+    que a própria função encerra antes de retornar.
+- `20261212001100_retencao_expurgo.sql`:
+  - `retention_policies` (prazo de 30 a 3650 dias para `mensagens_whatsapp` e `uso_api`).
+  - `set_retention_policy` e `run_retention` (`SECURITY DEFINER`, exigem administrador). O expurgo troca
+    o texto das mensagens antigas por `[expurgada por retenção]` e apaga registros de uso da API antigos.
+    **A auditoria não entra no expurgo**: é imutável por trigger e por desenho.
+
+Arquivo único para o SQL Editor: `08_crm_etapa09_incremental.sql` (entre `begin;` e `commit;`).
+
+### Rotas e menu (somente administrador)
+
+| Rota | Função |
+|---|---|
+| `/crm/auditoria` | Trilha com filtros (período, ação, entidade, responsável), paginação e exportação CSV |
+| `/crm/privacidade` | Localizar titular; consentimentos; exportar JSON, excluir logicamente ou anonimizar, com justificativa; histórico de atos; retenção e expurgo |
+
+Os itens "Auditoria" e "Privacidade (LGPD)" aparecem só para `administration.admin`. Quem não tem a
+permissão vê "Sem permissão" na rota direta.
+
+### Regras de segurança implementadas
+
+- Auditoria: grava nomes de campos e contagens. Não grava valores anteriores ou novos, e-mail, telefone,
+  token, senha, segredo ou texto de mensagem. A exportação CSV traz o mesmo conteúdo da tela.
+- Direitos do titular exigem administrador do próprio tenant. Vendedora, gestor, leitura, suporte e
+  marketing não exportam, excluem, anonimizam nem registram consentimento de contato que não seja seu.
+- Anonimização: remove nome, sobrenome, e-mail, telefone, WhatsApp, cargo, departamento, anotações e
+  etiquetas; marca o contato como inativo; troca o texto das mensagens e o telefone das conversas.
+  Contato anonimizado não aceita novos registros. A exclusão lógica não apaga a linha.
+- **Limitação conhecida:** texto livre de chamados, oportunidades e tarefas **não** é tratado
+  automaticamente. A exportação os inclui para revisão do encarregado.
+- Políticas de senha (frontend, `validatePassword`): mínimo de 8 caracteres, máximo de 72, letras e
+  números, e recusa de senha que contenha a parte inicial do e-mail. O Auth do Supabase aplica o mínimo
+  de 8 caracteres no servidor; o restante é controlado pelo frontend.
+- Sessão: encerramento automático após 30 minutos sem atividade (`useIdleSignOut`), com aviso na tela de
+  entrada. A expiração do token é configurada no projeto Supabase (JWT expiry).
+- Cabeçalhos: Content-Security-Policy aplicada no build (`<meta>` gerado pelo plugin do Vite; não vale no
+  servidor de desenvolvimento). `web/public/_headers` traz a CSP completa, `X-Frame-Options: DENY`,
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` e HSTS, para hospedagens que
+  leem esse arquivo (Netlify e Cloudflare Pages). `frame-ancestors` e HSTS só funcionam como cabeçalho HTTP.
+- `anon` não executa nenhuma função de `public` fora da API v1. Nenhuma tabela pública está sem RLS.
+
+### Revisão de segurança (resultado)
+
+| Verificação | Resultado |
+|---|---|
+| Tabelas públicas sem RLS | 0 |
+| Funções `SECURITY DEFINER` sem `search_path` fixo | 0 |
+| Funções executáveis por `anon` fora de `api_v1_*` | 0 (antes: 36) |
+| Privilégios de tabela para `anon` | 0 |
+| Políticas com `using (true)` | 2, ambas de catálogo (`roles`, `role_permissions`), somente leitura |
+| Escrita direta pelo cliente em `contact_consents`, `lgpd_requests`, `retention_policies` | negada |
+| Alteração ou exclusão de `audit_logs` pelo cliente | negada (grant e trigger) |
+
+### Testes desta etapa
+
+```bash
+# Banco: aplica todas as migrations e roda pgTAP (inclui 09_seguranca_lgpd.sql: 79 testes)
+DATABASE_URL=postgresql://postgres@localhost:5432/postgres ./scripts/test-db.sh --local
+# Unitários do frontend (inclui validação de senha, auditoria, LGPD e controle de sessão)
+cd web && npm test
+# Tipos e build de produção
+cd web && npx tsc --noEmit && npm run build
+# Ponta a ponta de segurança, LGPD e auditoria (local, PostgREST + proxy + Vite; requer JWT_SECRET de teste)
+JWT_SECRET=... ./scripts/e2e-seguranca-local-run.sh
+# Cabeçalhos e CSP no build de produção (requer vite build + vite preview em 4173)
+PREVIEW_URL=http://127.0.0.1:4173 node scripts/e2e-csp-local.cjs
+```
+
+Mutação de RLS (cada uma em transação com rollback; banco restaurado depois, confirmado por consulta):
+
+- `contact_consents_select` com `using (true)`: **3 falhas** detectadas.
+- Remoção de `audit_logs_titular_admin`: **3 falhas** detectadas.
+- `grant insert on contact_consents to authenticated`: **1 falha** detectada.
+- `grant update on retention_policies to authenticated`: **1 falha** detectada.
+
+### Correções feitas durante a validação
+
+- **Revogação ampla quebrava checks**: a primeira versão de `080` revogava `PUBLIC` e tirava de `authenticated`
+  o EXECUTE de funções como `valid_tags`. Três suítes de banco (04, 05 e 06) falharam. Corrigido com o
+  registro do privilégio anterior e sua devolução exata.
+- **Eventos LGPD visíveis a quem via a contato**: a política de cadastros liberava a auditoria de contatos a
+  qualquer usuário com acesso ao contato, incluindo anonimização e consentimento. Corrigido com a política
+  RESTRICTIVE, sem alterar as políticas existentes.
+- **Exceção do trigger válida até o fim da transação**: a troca de telefone na anonimização deixava o
+  flag ligado depois da função. Agora a função o encerra antes de retornar.
+- **Testes com premissas erradas**: falta de contexto de usuário em dois blocos, contagem de plano e
+  asserções que assumiam zero linhas quando já havia registros. Corrigidos na suíte, não no código.
+- **Consentimento de segunda contato sem fixture**: a asserção de isolamento passava mesmo com a política
+  aberta. Adicionado registro para a segunda contato; a mutação passou a ser detectada.
+
+### Limitações desta etapa
+
+- **Texto livre não é anonimizado** em chamados, oportunidades e tarefas (ver acima).
+- **Retenção cobre só mensagens do WhatsApp e uso da API.** Entregas de webhook e demais registros
+  operacionais não são expurgados pela retenção.
+- **Prazo de inatividade é fixo** (30 minutos) e não é configurável por conta.
+- **CSP sem `unsafe-inline` para estilos.** Estilos aplicados pelo React (propriedade `style`) passam; um
+  atributo `style` escrito como HTML bruto seria bloqueado. Verificado no build de produção pelo E2E de CSP.
+- **HSTS, `frame-ancestors` e `Permissions-Policy` dependem da hospedagem** que lê `_headers`. Não foram
+  testados em um host real.
+- **Expurgo manual**: o botão executa o expurgo na hora. Não há agendamento (depende do provedor de
+  agendamento escolhido na etapa de automações e infraestrutura).
+- **Exportação de auditoria limitada a 1000 linhas** por ato; a tela avisa quando houver corte.
+- **Edge Functions e projeto hospedado** continuam não validados por esta etapa, como nas anteriores.
+
+### Validação manual (projeto de homologação, depois da aplicação do SQL)
+
+1. Como administrador: abrir `/crm/auditoria`, filtrar por ação, exportar CSV e confirmar que não há
+   e-mail, telefone nem texto de mensagem no arquivo.
+2. Como vendedora: confirmar que "Auditoria" e "Privacidade (LGPD)" não aparecem no menu e que a rota
+   direta mostra "Sem permissão".
+3. Em `/crm/privacidade`, localizar um contato de teste, registrar um consentimento e conferir a tabela.
+4. Exportar os dados com justificativa curta (deve bloquear) e com justificativa válida (deve baixar JSON).
+5. Anonimizar o contato de teste e confirmar o resumo. Tentar registrar consentimento nele (deve sumir o
+   formulário). Conferir na auditoria que só aparecem contagens.
+6. Definir retenção de 90 dias, tentar 10 (deve recusar) e executar o expurgo.
+7. No cadastro, testar as senhas: `12345678` (só números: deve recusar); `ana.silva2026` com o e-mail
+   `ana.silva@exemplo.com` (contém a parte inicial do e-mail: deve recusar); `Forte2026x` (deve aceitar).
+8. Ficar 30 minutos sem interação: a sessão deve encerrar e a tela de entrada mostrar o aviso.
+9. Confirmar os cabeçalhos da resposta no host real (`curl -I`) ou nas ferramentas do navegador.
+
 ## Limitações conhecidas (desta fatia)
 
 - **MFA não implementado.** A spec pede MFA opcional/obrigatório; fica para uma fatia seguinte.
@@ -779,9 +932,9 @@ JWT_SECRET=<segredo-de-teste-local> scripts/e2e-relatorios-local-run.sh
 | Item | Situação |
 |---|---|
 | Migrations aplicam em Postgres 16 limpo | verificado |
-| Testes pgTAP (642 testes: fundação 42, convites 24, cadastros 72, funil 69, suporte/WhatsApp 112, tarefas/automações 108, integrações 127, relatórios 88) | 642/642 |
+| Testes pgTAP (721 testes: fundação 42, convites 24, cadastros 72, funil 69, suporte/WhatsApp 112, tarefas/automações 108, integrações 127, relatórios 88, segurança/LGPD/auditoria 79) | 721/721 |
 | Mutação na regra de escopo é detectada pelos testes | verificado |
-| Testes unitários do frontend (158, em 14 arquivos) | 158/158 |
+| Testes unitários do frontend (184, em 17 arquivos) | 184/184 |
 | Build de produção e verificação de tipos | passando |
 | Telas de login em desktop e celular (sem overflow horizontal, sem erros de console) | verificado |
 | Fluxos autenticados (empresas, administração, convites, aceite, equipes, auditoria, mobile) contra PostgREST local | verificado: 29/29 |
@@ -789,10 +942,14 @@ JWT_SECRET=<segredo-de-teste-local> scripts/e2e-relatorios-local-run.sh
 | Tarefas e automações (UI e API, dois tenants, quatro papéis, 390 px) contra PostgREST local | verificado: 41/41 |
 | Integrações e API pública (UI e API, chaves, webhooks, entrada, dois tenants, 390 px) contra PostgREST local | verificado: 52/52 |
 | Relatórios e dashboard (números da tela iguais ao banco por papel, exportação auditada, 390 px) contra PostgREST local | verificado: 44/44 |
-| Regressão: fundação 29/29, cadastros 55/55, funil 63/63, suporte 39/39, tarefas 41/41, integrações 52/52 | verificado |
+| Regressão: fundação 29/29, cadastros 55/55, funil 63/63, suporte 39/39, tarefas 41/41, integrações 52/52, relatórios 44/44 | verificado |
+| Segurança, LGPD e auditoria (UI e API, dois tenants, quatro papéis, 390 px, sem erros de console) contra PostgREST local | verificado: 40/40 |
+| CSP e cabeçalhos no build de produção (`vite preview`, sem violação de script-src ou style-src) | verificado: 2/2 |
+| Bundle `08_crm_etapa09_incremental.sql` aplicado em base limpa 100–1070 e suíte 09 executada sobre ele | verificado: 79/79 |
 | Mutação de RLS em suporte e conversas detectada | verificado: 5 falhas |
 | Mutação de RLS em tarefas e fluxos detectada | verificado: 3 falhas |
 | Mutação de RLS em integrações (`webhook_endpoints` sem `has_permission`; `api_keys` com `using (true)`) | verificado: 1 e 2 falhas, restaurado |
+| Mutação de RLS em segurança/LGPD: `contact_consents` com `using (true)`; remoção da política RESTRICTIVE de auditoria; `insert` direto em consentimentos; `update` direto em retenção | verificado: 3, 3, 1 e 1 falhas, restaurado |
 | Mutação em relatórios: guarda de permissão removida de `report_sales`; `opportunities_select` com `using (true)` | verificado: 6 e 8 falhas, restaurado |
 | Edge Functions de webhook (saída e entrada) implantadas e exercitadas em HTTP real | **não verificado** |
 | Relatórios com volume grande (milhares de oportunidades) | **não verificado** |

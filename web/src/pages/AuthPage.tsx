@@ -17,7 +17,10 @@ export function AuthPage({ mode }: { mode: Mode }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
+  const [searchParams] = useSearchParams();
+  const [info, setInfo] = useState<string | null>(
+    searchParams.get('motivo') === 'inatividade' ? 'Sua sessão foi encerrada por inatividade. Entre novamente para continuar.' : null,
+  );
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   function validate(): boolean {
@@ -25,7 +28,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
     const emailErr = validateEmail(email);
     if (emailErr) errs.email = emailErr;
     if (mode !== 'esqueci') {
-      const pwErr = validatePassword(password);
+      const pwErr = validatePassword(password, mode === 'cadastro' ? email : undefined);
       if (pwErr) errs.password = pwErr;
     }
     if (mode === 'cadastro' && fullName.trim().length < 2) {

@@ -313,6 +313,39 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
   .action-row .btn { flex: 1 1 auto; }
 }
 
+/* Etapa 07: segredos mostrados uma única vez (quebram linha em celular, sem rolagem horizontal). */
+.secret-value {
+  display: block;
+  padding: 0.6rem 0.75rem;
+  margin: 0.5rem 0;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  font-size: 0.95rem;
+  border-radius: 6px;
+  background: var(--surface-muted, #f3f4f6);
+}
+
+/* ---------------------------------------------------------------- Relatórios e painel (Etapa 08) ---
+   Grades fluidas e barras em largura relativa: sem rolagem horizontal em 390 px. */
+.dashboard-grid { display: grid; gap: var(--space); grid-template-columns: 1fr; margin-top: var(--space); }
+@media (min-width: 900px) { .dashboard-grid { grid-template-columns: 1fr 1fr; } }
+.section-title { font-size: 1.05rem; margin: 0 0 8px; }
+.kpi-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 12px; }
+.kpi { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); padding: 12px 14px; display: grid; gap: 2px; min-width: 0; }
+.kpi__label { color: var(--color-muted); font-size: .85rem; overflow-wrap: anywhere; }
+.kpi__value { font-size: 1.25rem; overflow-wrap: anywhere; }
+.kpi__hint { color: var(--color-muted); font-size: .8rem; overflow-wrap: anywhere; }
+.chart-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); padding: 14px; margin: 0 0 var(--space); min-width: 0; }
+.chart-card--muted { background: var(--color-bg); }
+.chart-card__title { font-size: .95rem; margin: 0 0 10px; }
+.chart-card__empty, .chart-card__note { color: var(--color-muted); font-size: .9rem; margin: 6px 0 0; }
+.bar-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.bar-list__head { display: flex; justify-content: space-between; gap: 8px; font-size: .9rem; flex-wrap: wrap; }
+.bar-list__label { overflow-wrap: anywhere; min-width: 0; }
+.bar-list__value { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bar-list__track { height: 10px; background: var(--color-bg); border-radius: 999px; overflow: hidden; margin-top: 4px; }
+.bar-list__fill { height: 100%; background: var(--color-primary); border-radius: 999px; min-width: 2px; }
+@media (max-width: 480px) { .kpi__value { font-size: 1.1rem; } }
 /* ---------- Ajustes de proporção ---------- */
 :root { --sidebar-width: 208px; }
 .sidebar a { padding: 8px 12px; min-height: 40px; line-height: 22px; }

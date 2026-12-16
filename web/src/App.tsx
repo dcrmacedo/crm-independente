@@ -45,6 +45,8 @@ import { ApiKeyFormPage } from './pages/integrations/ApiKeyFormPage';
 import { WebhookFormPage } from './pages/integrations/WebhookFormPage';
 import { WebhookDetailPage } from './pages/integrations/WebhookDetailPage';
 import { InboundSourceFormPage } from './pages/integrations/InboundSourceFormPage';
+import { AuditPage } from './pages/security/AuditPage';
+import { PrivacyPage } from './pages/security/PrivacyPage';
 
 /** Exige sessão. Sem sessão, envia para o login e preserva o destino. */
 function RequireAuth({ children }: { children: ReactElement }) {
@@ -124,6 +126,8 @@ export default function App() {
         <Route path="crm/integracoes/entrada/nova" element={<InboundSourceFormPage />} />
         <Route path="crm/painel" element={<DashboardPage />} />
         <Route path="crm/relatorios" element={<ReportsPage />} />
+        <Route path="crm/auditoria" element={<AuditPage />} />
+        <Route path="crm/privacidade" element={<PrivacyPage />} />
         <Route path="crm/conversas" element={<ConversationsPage />} />
         <Route path="crm/whatsapp" element={<WhatsappAccountsPage />} />
         <Route path="usuarios" element={<UsersPage />} />

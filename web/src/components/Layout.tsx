@@ -5,6 +5,7 @@ import { useTenant } from '../tenant/TenantContext';
 import { ErrorMessage } from './States';
 import { friendlyError } from '../lib/errors';
 import { ROLE_LABEL_FALLBACK } from '../lib/roles';
+import { useIdleSignOut } from '../hooks/useIdleSignOut';
 
 interface NavItem {
   to: string;
@@ -35,6 +36,8 @@ export function Layout() {
     { to: '/crm/whatsapp', label: 'WhatsApp', visible: can('integrations', 'view') },
     { to: '/usuarios', label: 'Usuários', visible: can('administration', 'view') },
     { to: '/administracao', label: 'Administração', visible: can('administration', 'view') },
+    { to: '/crm/auditoria', label: 'Auditoria', visible: can('administration', 'admin') },
+    { to: '/crm/privacidade', label: 'Privacidade (LGPD)', visible: can('administration', 'admin') },
     { to: '/configuracoes', label: 'Configurações', visible: can('settings', 'configure') },
   ].filter((i) => i.visible);
 
@@ -48,6 +51,16 @@ export function Layout() {
       setError(friendlyError(err));
     }
   }
+
+  // Sessão encerrada por inatividade: mesma saída do botão Sair, com aviso na tela de entrada.
+  useIdleSignOut(() => {
+    void signOut()
+      .catch(() => undefined)
+      .finally(() => {
+        clearActive();
+        navigate('/entrar?motivo=inatividade', { replace: true });
+      });
+  }, undefined, !!session);
 
   return (
     <div className={`app${open ? ' app--nav-open' : ''}`}>

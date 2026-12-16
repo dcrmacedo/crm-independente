@@ -14,8 +14,21 @@ export function validateEmail(value: string): string | null {
   return null;
 }
 
-export function validatePassword(value: string): string | null {
+/**
+ * Política de senha controlada pelo frontend (o Auth do Supabase aplica o mínimo de 8 caracteres).
+ * Exige letras e números, limita a 72 caracteres (limite do algoritmo de hash) e recusa senhas que
+ * contenham a parte local do e-mail informado.
+ */
+export function validatePassword(value: string, email?: string): string | null {
   if (value.length < 8) return 'A senha deve ter pelo menos 8 caracteres.';
+  if (value.length > 72) return 'A senha deve ter no máximo 72 caracteres.';
+  if (!/[A-Za-z]/.test(value) || !/\d/.test(value)) return 'A senha deve ter letras e números.';
+  if (email) {
+    const local = normalizeEmail(email).split('@')[0] ?? '';
+    if (local.length >= 3 && value.toLowerCase().includes(local)) {
+      return 'A senha não pode conter a parte inicial do seu e-mail.';
+    }
+  }
   return null;
 }
 
