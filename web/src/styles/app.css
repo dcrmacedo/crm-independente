@@ -411,3 +411,5 @@ input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; min-hei
 /* Botão dentro de grade de formulário no tamanho do conteúdo (Privacidade). */
 .form-grid .field > .btn { justify-self: start; }
 .form-grid .field:has(> .btn) { align-self: end; }
+/* Botão primário mantém fundo e contraste próprios sobre a caixa comum. */
+.btn--primary { background: var(--color-primary); color: var(--color-primary-contrast); border-color: transparent; }
