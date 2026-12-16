@@ -135,26 +135,30 @@ export function ReportsPage() {
     return () => { cancelled = true; };
   }, [tenantId, membershipsReady, canPipeline]);
 
+  // Primitivos nas dependências: range e activeTab mudam de referência a cada render.
+  const tabKey = activeTab?.key;
+  const rangeFrom = range.from;
+  const rangeTo = range.to;
   useEffect(() => {
-    if (!membershipsReady || !activeTab || periodError) return;
+    if (!membershipsReady || !tabKey || periodError) return;
     if (!supabase || !tenantId) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
-    const filters = { range, owner: owner || null };
+    const filters = { range: { from: rangeFrom, to: rangeTo }, owner: owner || null };
     const job =
-      activeTab.key === 'vendas'
+      tabKey === 'vendas'
         ? fetchSales(supabase, tenantId, { ...filters, stage: stage || null, situacao }).then((r) => { if (!cancelled) setSales(r); })
-        : activeTab.key === 'suporte'
+        : tabKey === 'suporte'
           ? fetchTickets(supabase, tenantId, { ...filters, situacao }).then((r) => { if (!cancelled) setTickets(r); })
-          : activeTab.key === 'tarefas'
+          : tabKey === 'tarefas'
             ? fetchTasks(supabase, tenantId, { ...filters, situacao }).then((r) => { if (!cancelled) setTasks(r); })
             : fetchConversations(supabase, tenantId, filters).then((r) => { if (!cancelled) setConversations(r); });
     job
       .catch((err) => { if (!cancelled) setError(friendlyError(err)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [membershipsReady, activeTab?.key, tenantId, range.from, range.to, owner, stage, situacao, periodError]);
+  }, [membershipsReady, tabKey, tenantId, rangeFrom, rangeTo, owner, stage, situacao, periodError]);
 
   if (!membershipsReady) return <Loading />;
   if (!canReports) {

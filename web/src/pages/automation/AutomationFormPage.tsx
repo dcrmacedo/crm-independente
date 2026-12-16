@@ -54,7 +54,6 @@ export function AutomationFormPage() {
     return () => {
       alive = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantId, membershipsReady, allowed, editing, id]);
 
   if (!membershipsReady) return <Loading />;

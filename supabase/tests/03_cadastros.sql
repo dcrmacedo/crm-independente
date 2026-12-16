@@ -28,7 +28,7 @@ grant all on _ids to anon, authenticated;
 create temp table _co (k text primary key, v uuid);
 grant all on _co to anon, authenticated;
 
-select plan(72);
+select plan(75);
 
 -- ---------------------------------------------------------------- fixtures ---
 insert into auth.users (id, email, email_confirmed_at) values
@@ -464,6 +464,18 @@ select is((select count(*)::int from memberships where user_id = '00000000-0000-
   'após aceitar convite, o usuário tem vínculo com B e não mais com A');
 select is((select count(*)::int from auth.users where email = 'leit.a@exemplo.com'), 1,
   'convite não cria segunda identidade em auth.users');
+
+-- Visibilidade de contatos entre empresas: nenhum usuário de outra conta enxerga o contato.
+select public._test_as_user('00000000-0000-0000-0000-00000000a001');
+select is((select count(*)::int from contacts where first_name = 'Tel em B'), 0,
+  'admin do tenant A não enxerga contato do tenant B');
+select public._test_as_user('00000000-0000-0000-0000-00000000a003');
+select is((select count(*)::int from contacts where first_name = 'Tel em B'), 0,
+  'vendedor do tenant A não enxerga contato do tenant B');
+select public._test_as_user('00000000-0000-0000-0000-00000000b001');
+select is((select count(*)::int from contacts where email = 'ana@exemplo.com'), 0,
+  'admin do tenant B não enxerga contato do tenant A');
+select public._test_as_db();
 
 select * from finish();
 rollback;

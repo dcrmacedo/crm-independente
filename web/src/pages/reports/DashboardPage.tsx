@@ -36,6 +36,9 @@ export function DashboardPage() {
     return () => { cancelled = true; };
   }, [tenantId, membershipsReady]);
 
+  // Primitivos nas dependências: o objeto range muda de referência a cada render.
+  const rangeFrom = range.from;
+  const rangeTo = range.to;
   useEffect(() => {
     if (!membershipsReady) return;
     if (!supabase || !tenantId || !canView || periodError) {
@@ -44,12 +47,12 @@ export function DashboardPage() {
     }
     let cancelled = false;
     setLoading(true);
-    fetchDashboard(supabase, tenantId, { range, owner: owner || null })
+    fetchDashboard(supabase, tenantId, { range: { from: rangeFrom, to: rangeTo }, owner: owner || null })
       .then((d) => { if (!cancelled) { setData(d); setError(null); } })
       .catch((err) => { if (!cancelled) setError(friendlyError(err)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [tenantId, membershipsReady, canView, range.from, range.to, owner, periodError]);
+  }, [tenantId, membershipsReady, canView, rangeFrom, rangeTo, owner, periodError]);
 
   if (!membershipsReady) return <Loading />;
   if (!canView) {

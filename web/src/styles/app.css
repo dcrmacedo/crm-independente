@@ -231,8 +231,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
 /* ---------------------------------------------------------- Etapa 4: funil */
 .page--wide { max-width: none; }
 .toolbar__hint { flex-basis: 100%; margin: 0; }
-.field-pair { display: flex; gap: 0.5rem; }
-.field-pair input { min-width: 0; flex: 1; }
+/* Par de datas: quebra em linhas quando não cabe (tablet), sem estourar a largura da página. */
+.field-pair { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.field-pair input { min-width: 9rem; flex: 1 1 9rem; }
 .link-btn { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .table__actions { white-space: nowrap; }
 .form-grid--compact { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; margin-top: 1rem; }

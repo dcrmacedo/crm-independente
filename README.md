@@ -1,4 +1,4 @@
-# CRM independente — Fase 1 (Fundação) + Etapa 03 (Cadastros) + Etapa 04 (Funil) + Etapa 05 (Suporte e WhatsApp) + Etapa 06 (Tarefas e Automações) + Etapa 07 (Integrações e API pública) + Etapa 08 (Relatórios e dashboard) + Etapa 09 (Segurança, LGPD e auditoria)
+# CRM independente — Fase 1 (Fundação) + Etapa 03 (Cadastros) + Etapa 04 (Funil) + Etapa 05 (Suporte e WhatsApp) + Etapa 06 (Tarefas e Automações) + Etapa 07 (Integrações e API pública) + Etapa 08 (Relatórios e dashboard) + Etapa 09 (Segurança, LGPD e auditoria) + Etapa 10 (Testes e qualidade)
 
 Primeira fatia da Fase 1 da especificação "CRM Independente" (v1.0): base multiempresa segura,
 autenticação, RBAC, auditoria, equipes, convites e layout base responsivo.
@@ -102,6 +102,41 @@ cd web && npm run build
 `--local` e com `DATABASE_URL` apontando para o banco do projeto, em ambiente de homologação.
 
 Cada arquivo de `supabase/tests/` roda em transação com `rollback`.
+
+### Suíte completa (Etapa 10)
+
+Um comando roda tudo, na ordem, e grava o resumo em `coverage/test-all-summary.txt` (logs por etapa em
+`coverage/test-all/`):
+
+```bash
+JWT_SECRET=<segredo-de-teste-local> bash scripts/test-all.sh
+```
+
+Pré-requisitos (somente ambiente local): Postgres 16 em `localhost:5432`; PostgREST em `POSTGREST_BIN`;
+proxy `scripts/local-rest-proxy.cjs` na porta 3001; Vite em `http://127.0.0.1:5173` com
+`VITE_SUPABASE_URL=http://127.0.0.1:3001` e `VITE_SUPABASE_ANON_KEY` gerada por `scripts/local-jwt.cjs`.
+O segredo `JWT_SECRET` é fictício e só existe na linha de comando; nunca é gravado no projeto.
+
+Etapas, na ordem: tipos (`tsc`), lint (`eslint`), unitários com cobertura (`vitest`), build, banco
+(9 suítes pgTAP), mutações de RLS (`scripts/rls-mutations.sh`), 8 roteiros ponta a ponta, e a varredura
+de acessibilidade e responsividade. A checagem de CSP fica fora do `test-all` porque exige um build
+com URL fictícia:
+
+```bash
+cd web && VITE_SUPABASE_URL=https://crm-teste.supabase.co VITE_SUPABASE_ANON_KEY=placeholder npx vite build
+cd web && npx vite preview --host 127.0.0.1 --port 4173 &
+PREVIEW_URL=http://127.0.0.1:4173 node scripts/e2e-csp-local.cjs
+```
+
+`scripts/test-db.sh` agora encerra as sessões que ainda usam `crm_test` antes de recriá-lo. Sem isso, um
+PostgREST de uma execução anterior impedia o `drop database`.
+
+### Mutações de RLS
+
+`scripts/rls-mutations.sh` recria o banco, aplica cada mutação (ex.: policy trocada por `using (true)`,
+guarda de permissão removida, grant indevido), roda a suíte correspondente e exige pelo menos uma
+falha. Depois confere, por impressão digital de `pg_policies` e dos grants, que o banco voltou ao estado
+original. Resultado desta etapa: 14 de 14 detectadas e restauradas.
 
 ### Verificação de sensibilidade
 
@@ -918,6 +953,103 @@ Mutação de RLS (cada uma em transação com rollback; banco restaurado depois,
 8. Ficar 30 minutos sem interação: a sessão deve encerrar e a tela de entrada mostrar o aviso.
 9. Confirmar os cabeçalhos da resposta no host real (`curl -I`) ou nas ferramentas do navegador.
 
+## Etapa 10 — Testes e qualidade
+
+### O que foi entregue
+
+- Suíte consolidada `scripts/test-all.sh` e documentação de como rodá-la (seção "Suíte completa").
+- Testes de banco com asserções novas: visibilidade de contatos entre empresas (suíte 03) e remoção de
+  vínculos governada pela policy (suíte 01).
+- Mutações de RLS: 14, com verificação de restauração (`scripts/rls-mutations.sh`).
+- Lint (`eslint` com typescript-eslint, react-hooks) e verificação de tipos sem erros.
+- Testes unitários novos: contrato das chamadas RPC (`rpcContracts.test.ts`), rótulos e datas
+  (`labels.test.ts`) e armazenamento do navegador (`storage.test.ts`).
+- Acessibilidade automatizada com axe-core (WCAG 2.1 A e AA) e checagem de rolagem horizontal em 390,
+  768 e 1280 px, nas telas públicas e nas 20 telas do aplicativo.
+
+### Migrations
+
+Nenhuma migration nova. `09_crm_etapa10_incremental.sql` contém só comentários e um `begin;`/`commit;`
+vazio. Não altera o banco, e aplicá-lo não tem efeito.
+
+### Cobertura dos fluxos críticos
+
+| Fluxo | Onde é verificado |
+|---|---|
+| Autenticação (login, cadastro, senha, sessão e inatividade) | unitários `validation`, `session`; ponta a ponta fundação (29) |
+| Convites (criação, aceite único, expiração) | pgTAP `02_invitations_guards` (24); ponta a ponta fundação |
+| Isolamento entre empresas | pgTAP 01, 03 a 09 com dois tenants; mutações de RLS; ponta a ponta segurança (40) |
+| Permissões por papel (admin, gestor, vendedor, marketing, suporte, leitura) | pgTAP 01 e 04 a 09; `rbac.test.ts`; ponta a ponta de cada módulo |
+| Funil e oportunidades | pgTAP 04 (69); `funnel`, `funnelMath`; ponta a ponta funil (63) |
+| Suporte | pgTAP 05 (112); `tickets`; ponta a ponta suporte (39) |
+| WhatsApp (webhook, idempotência, conversas) | pgTAP 05; `webhookCore`, `conversations`; ponta a ponta suporte |
+| Automações e tarefas | pgTAP 06 (108); `flows`, `tasks`; ponta a ponta tarefas (41) |
+| Integrações (chaves, webhooks, assinatura, entrada) | pgTAP 07 (127); `integrations`, `integrationsCore`; ponta a ponta integrações (52) |
+| Relatórios e exportação | pgTAP 08 (88); `reports`; ponta a ponta relatórios (44) |
+| LGPD e auditoria | pgTAP 09 (79); `audit`, `lgpd`; ponta a ponta segurança (40) |
+| Acessibilidade e responsividade | varredura axe em 69 telas (3 larguras) |
+
+### Números desta rodada (`scripts/test-all.sh`, uma execução)
+
+| Etapa | Resultado |
+|---|---|
+| Tipos (`tsc --noEmit`) | código 0 |
+| Lint (`eslint .`) | código 0, 0 problemas |
+| Unitários (`vitest run --coverage`) | 197 de 197 em 20 arquivos; cobertura de linhas 52,34% (1229 de 2348), ramos 87,57% |
+| Build de produção | código 0 |
+| pgTAP (9 suítes) | 726 ok, 0 not ok |
+| Mutações de RLS | 14 de 14 detectadas e restauradas |
+| Ponta a ponta | fundação 29/29, cadastros 55/55, funil 63/63, suporte 39/39, tarefas 41/41, integrações 52/52, relatórios 44/44, segurança 40/40 |
+| Acessibilidade e responsividade | 4/4 verificações; 69 telas; 0 violações axe; 0 telas com rolagem horizontal |
+| CSP (checagem separada) | 2/2 |
+
+A cobertura de linhas é baixa porque os módulos de I/O (chamadas ao Supabase em `companies.ts`,
+`contacts.ts`, `users.ts` e outros) são cobertos pelos ponta a ponta, não pelos unitários.
+
+### Defeitos encontrados nesta etapa e correções com prova
+
+- **Duas mutações de RLS não detectadas.** Em `contacts_select` aberta, a suíte 03 não provava a
+  visibilidade entre empresas. Acrescentadas 3 asserções (admin A, vendedor A e admin B). A mutação de
+  "grant delete em memberships" era inválida: o grant já existe na migration base 200, de forma
+  intencional, porque a tela de usuários remove vínculos direto. Foi trocada pela mutação que afrouxa a
+  policy `memberships_delete`, com 2 asserções na suíte 01. Resultado: 14 de 14.
+- **Banco de teste não recriava** quando havia um PostgREST de execução anterior conectado. `test-db.sh`
+  agora encerra essas sessões antes do `drop database`.
+- **Erros de lint reais:** literal de BOM em `csvWithBom` (trocado por `\uFEFF`); efeitos com
+  dependências de objeto que mudavam a cada render, em `DashboardPage`, `ReportsPage`, `AuditPage` e
+  `PrivacyPage`; três diretivas `eslint-disable` sem efeito.
+- **Rolagem horizontal no tablet (768 px):** o filtro de datas de previsão em oportunidades ocupava
+  923 px. Corrigido em `.field-pair` (`app.css`) com quebra de linha. A varredura passou a provar isso.
+- **Contrato de RPC:** `rpcContracts.test.ts` confere, contra as migrations, cada chamada `db.rpc` do
+  frontend. Mutação de teste: renomear um parâmetro (`p_report` para `p_relatorio`) fez 2 testes falharem.
+- **Vulnerabilidades de produção:** `react-router-dom` 6.28.0 foi atualizado para 7.18.5, e
+  `@supabase/auth-js` foi fixado em 2.70.0 por `overrides`. `npm audit --omit=dev` passou a 0. A versão
+  7.18.8 foi descartada por ter sido publicada na mesma data, em violação da regra de duas semanas.
+
+### Dependências e pendências de qualidade
+
+- `npm audit` completo (inclui ferramentas de desenvolvimento): 16 avisos, 12 moderados e 4 críticos,
+  todos em `vite`, `vitest`, `@vitest/coverage-v8`, `tinypool`, `vite-node`, `@vitest/mocker`, `esbuild`
+  e `typescript-eslint`. Não afetam a aplicação em produção. As versões de correção pedidas pelo
+  `npm audit` são **majores** (`vite` 8, `vitest` 5), e não foram aplicadas nesta etapa.
+- Foram aplicados os patches disponíveis na mesma linha: `vite` 5.4.21 e `vitest` / `@vitest/coverage-v8`
+  2.1.9. Eles não zeram o alerta, porque a faixa vulnerável cobre toda a linha.
+- `typescript-eslint` 8.76.0 corrige os avisos moderados, mas foi publicada em 2026-12-14. Pela regra das
+  duas semanas, só pode ser usada a partir de 2026-12-28. Não foi usada.
+- **Decisão pendente:** migrar `vite` para 8 e `vitest` para 5, e `typescript-eslint` para 8.76.0 depois de
+  28/12/2026. Isso exige nova rodada completa da suíte.
+
+### Limitações desta etapa
+
+- Nada foi testado contra o projeto hospedado `crm-independente`, que segue sem aplicação desta etapa.
+- Edge Functions de webhook não foram implantadas nem exercitadas em HTTP real.
+- Nenhum provedor de WhatsApp ou de integração está ativo; os testes usam o núcleo com entradas assinadas
+  localmente.
+- Navegadores: só Chromium, em viewports de 390, 768 e 1280 px. Sem Safari nem Firefox e sem aparelhos reais.
+- Acessibilidade: axe cobre apenas as regras que pode checar automaticamente. Leitor de tela e
+  navegação por teclado completa não foram verificados manualmente.
+- Carga: não há teste de volume.
+
 ## Limitações conhecidas (desta fatia)
 
 - **MFA não implementado.** A spec pede MFA opcional/obrigatório; fica para uma fatia seguinte.
@@ -932,9 +1064,12 @@ Mutação de RLS (cada uma em transação com rollback; banco restaurado depois,
 | Item | Situação |
 |---|---|
 | Migrations aplicam em Postgres 16 limpo | verificado |
-| Testes pgTAP (721 testes: fundação 42, convites 24, cadastros 72, funil 69, suporte/WhatsApp 112, tarefas/automações 108, integrações 127, relatórios 88, segurança/LGPD/auditoria 79) | 721/721 |
+| Testes pgTAP (726 testes: fundação 44, convites 24, cadastros 75, funil 69, suporte/WhatsApp 112, tarefas/automações 108, integrações 127, relatórios 88, segurança/LGPD/auditoria 79) | 726/726 |
 | Mutação na regra de escopo é detectada pelos testes | verificado |
-| Testes unitários do frontend (184, em 17 arquivos) | 184/184 |
+| Mutações de RLS (14 mutações, banco recriado a cada uma, restauração conferida) | verificado: 14/14 |
+| Suíte completa (`scripts/test-all.sh`): tipos, lint, unitários, build, pgTAP, mutações, 8 ponta a ponta, acessibilidade | verificado: todas as etapas passaram |
+| Auditoria de dependências de produção (`npm audit --omit=dev`) | verificado: 0 vulnerabilidades |
+| Testes unitários do frontend (197, em 20 arquivos) | 197/197 |
 | Build de produção e verificação de tipos | passando |
 | Telas de login em desktop e celular (sem overflow horizontal, sem erros de console) | verificado |
 | Fluxos autenticados (empresas, administração, convites, aceite, equipes, auditoria, mobile) contra PostgREST local | verificado: 29/29 |

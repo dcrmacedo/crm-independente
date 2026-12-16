@@ -22,11 +22,12 @@ const CSV_COLUMNS = [
   { key: 'detalhes', label: 'Campos e contagens' },
 ];
 
+// A app só renderiza as páginas com Supabase configurado (ConfigMissing caso contrário).
+const db = supabase as NonNullable<typeof supabase>;
+
 export function AuditPage() {
   const { active, can, membershipsReady } = useTenant();
   const tenantId = active?.tenant.id ?? null;
-  // A app só renderiza as páginas com Supabase configurado (ConfigMissing caso contrário).
-  const db = supabase as NonNullable<typeof supabase>;
   const isAdmin = can('administration', 'admin');
 
   const [filters, setFilters] = useState<AuditFilters>(() => defaultAuditFilters());

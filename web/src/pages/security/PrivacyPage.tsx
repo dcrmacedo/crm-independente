@@ -30,11 +30,12 @@ function downloadJson(fileName: string, data: unknown) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+// A app só renderiza as páginas com Supabase configurado (ConfigMissing caso contrário).
+const db = supabase as NonNullable<typeof supabase>;
+
 export function PrivacyPage() {
   const { active, can, membershipsReady } = useTenant();
   const tenantId = active?.tenant.id ?? null;
-  // A app só renderiza as páginas com Supabase configurado (ConfigMissing caso contrário).
-  const db = supabase as NonNullable<typeof supabase>;
   const isAdmin = can('administration', 'admin');
 
   const [term, setTerm] = useState('');

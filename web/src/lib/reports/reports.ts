@@ -163,7 +163,7 @@ export function reportFileName(report: string, range: PeriodRange, today: Date =
 
 /** Prefixa BOM UTF-8 para o Excel reconhecer acentos. */
 export function csvWithBom(csv: string): string {
-  return `﻿${csv}`;
+  return `\uFEFF${csv}`;
 }
 
 // ---------------------------------------------------------------- tipos das respostas ---

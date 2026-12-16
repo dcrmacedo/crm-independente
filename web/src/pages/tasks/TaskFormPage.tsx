@@ -77,7 +77,6 @@ export function TaskFormPage() {
     return () => {
       alive = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantId, membershipsReady, allowed, editing, id]);
 
   if (!membershipsReady) return <Loading />;

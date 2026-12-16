@@ -15,7 +15,7 @@ LOCAL=0
 
 if [[ "$LOCAL" -eq 1 ]]; then
   BASE_URL="${DATABASE_URL:-postgresql://postgres@localhost:5432/postgres}"
-  "$PSQL" "$BASE_URL" -v ON_ERROR_STOP=1 -q -c "drop database if exists crm_test" -c "create database crm_test"
+  "$PSQL" "$BASE_URL" -v ON_ERROR_STOP=1 -q -c "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'crm_test' and pid <> pg_backend_pid()" -c "drop database if exists crm_test" -c "create database crm_test"
   DB_URL="${BASE_URL%/*}/crm_test"
   "$PSQL" "$DB_URL" -v ON_ERROR_STOP=1 -q -f "$ROOT/supabase/local/00_supabase_shim.sql"
 else
@@ -30,6 +30,12 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
   echo ">> migration: $(basename "$f")"
   "$PSQL" "$DB_URL" -v ON_ERROR_STOP=1 -q -f "$f"
 done
+
+# SKIP_TESTS=1: só constrói o banco (usado pelo runner de mutações, que precisa de um banco limpo).
+if [[ "${SKIP_TESTS:-0}" == "1" ]]; then
+  echo "banco construído (SKIP_TESTS=1): testes não executados"
+  exit 0
+fi
 
 FAIL=0
 for t in "$ROOT"/supabase/tests/*.sql; do

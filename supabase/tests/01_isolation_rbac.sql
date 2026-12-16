@@ -36,7 +36,7 @@ grant execute on function public._test_as_user(uuid), public._test_as_anon(), pu
 create temp table _ids (k text primary key, v uuid);
 grant all on _ids to anon, authenticated;
 
-select plan(42);
+select plan(44);
 
 -- ---------------------------------------------------------------- fixtures ---
 insert into auth.users (id, email, email_confirmed_at) values
@@ -141,6 +141,20 @@ update memberships set role_key = 'admin' where user_id = '00000000-0000-0000-00
 select public._test_as_db();
 select is((select role_key from memberships where user_id = '00000000-0000-0000-0000-00000000a004'), 'leitura',
   'usuário somente leitura não altera o próprio papel');
+
+-- Remoção de vínculo é governada pela policy memberships_delete (permissão administration.delete).
+select public._test_as_user('00000000-0000-0000-0000-00000000b001');
+delete from memberships where user_id = '00000000-0000-0000-0000-00000000a003';
+select public._test_as_db();
+select is((select count(*)::int from memberships where user_id = '00000000-0000-0000-0000-00000000a003'), 1,
+  'admin de outro tenant não remove vínculo do tenant A');
+
+-- O SELECT já esconde vínculos alheios; a policy de DELETE é a barreira para o próprio vínculo.
+select public._test_as_user('00000000-0000-0000-0000-00000000a004');
+delete from memberships where user_id = '00000000-0000-0000-0000-00000000a004';
+select public._test_as_db();
+select is((select count(*)::int from memberships where user_id = '00000000-0000-0000-0000-00000000a004'), 1,
+  'leitura não remove o próprio vínculo sem permissão administration.delete');
 
 -- ------------------------------------------------------- RBAC: equipes -------
 select public._test_as_user('00000000-0000-0000-0000-00000000a003');
