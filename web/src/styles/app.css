@@ -482,3 +482,48 @@ input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; min-hei
   background-size: cover;
   background-position: center;
 }
+
+/* ---------- Identidade visual alinhada à tela de login ---------- */
+:root, :root[data-theme="dark"] {
+  --color-bg: #f4f6f9;
+  --color-surface: #ffffff;
+  --color-text: #1b1f27;
+  --color-muted: #5b6372;
+  --color-border: #dfe3ea;
+  --color-primary: #1f5fd6;
+  --color-primary-contrast: #ffffff;
+  --color-danger: #b42318;
+  --color-danger-bg: #fdecea;
+  --color-success: #067647;
+  --color-success-bg: #e8f7ef;
+  --color-focus: #1f5fd6;
+  --radius: 12px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-bg: #f4f6f9; --color-surface: #ffffff; --color-text: #1b1f27;
+    --color-muted: #5b6372; --color-border: #dfe3ea; --color-primary: #1f5fd6;
+    --color-primary-contrast: #ffffff; --color-danger: #b42318; --color-danger-bg: #fdecea;
+    --color-success: #067647; --color-success-bg: #e8f7ef; color-scheme: light;
+  }
+}
+body { background: var(--color-bg); }
+h1 { letter-spacing: -.02em; color: #10233f; }
+h2 { letter-spacing: -.01em; color: #10233f; }
+.topbar { background: #ffffff; border-bottom: 1px solid var(--color-border); box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+.topbar__brand { color: #0e2a52; }
+.sidebar { background: #0c2242; border-right: 0; padding: 16px 12px; }
+.sidebar a { color: #c3d4f2; border-radius: 8px; font-size: .95rem; }
+.sidebar a:hover { background: rgba(255,255,255,.08); color: #ffffff; }
+.sidebar a.active { background: #1f5fd6; color: #ffffff; font-weight: 600; }
+.content { padding-top: calc(var(--topbar-height) + 24px); }
+.card { background: #ffffff; border: 1px solid var(--color-border); border-radius: var(--radius); box-shadow: 0 1px 3px rgba(16,24,40,.05); }
+.btn { border-radius: 8px; }
+.btn--primary { background: #1f5fd6; color: #ffffff; box-shadow: 0 1px 2px rgba(16,24,40,.12); }
+.btn--primary:hover { background: #1a4fb4; }
+.field input, .field select, input, select, textarea { border-radius: 8px; background: #ffffff; color: var(--color-text); }
+.field input:focus, .field select:focus, input:focus, select:focus, textarea:focus { outline: 2px solid #1f5fd6; outline-offset: 1px; border-color: #1f5fd6; }
+.table th { color: #41506a; text-transform: uppercase; letter-spacing: .04em; font-size: .75rem; }
+.table tbody tr:hover { background: #f7f9fc; }
+.page-header p { color: var(--color-muted); }
