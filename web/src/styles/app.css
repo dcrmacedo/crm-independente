@@ -444,3 +444,4 @@ input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; min-hei
   .auth-panel-brand { display: none; }
   .auth-panel-form { min-height: 100vh; justify-content: flex-start; padding-top: 40px; }
 }
+.auth-panel-form input:-webkit-autofill { -webkit-text-fill-color: #1b1f27; -webkit-box-shadow: 0 0 0 60px #eef2f8 inset; caret-color: #1b1f27; }
