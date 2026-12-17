@@ -22,6 +22,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
     searchParams.get('motivo') === 'inatividade' ? 'Sua sessão foi encerrada por inatividade. Entre novamente para continuar.' : null,
   );
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [showPassword, setShowPassword] = useState(false);
 
   function validate(): boolean {
     const errs: Record<string, string> = {};
@@ -67,15 +68,30 @@ export function AuthPage({ mode }: { mode: Mode }) {
   }
 
   const titles: Record<Mode, string> = {
+    login: 'Acesse sua conta',
+    cadastro: 'Crie sua conta',
+    esqueci: 'Recupere sua senha',
+  };
+  const subtitles: Record<Mode, string> = {
+    login: 'Entre para continuar para o seu CRM.',
+    cadastro: 'Comece a organizar as vendas da sua empresa.',
+    esqueci: 'Enviaremos um link para você definir uma nova senha.',
+  };
+  const submitLabels: Record<Mode, string> = {
     login: 'Entrar',
     cadastro: 'Criar conta',
-    esqueci: 'Recuperar senha',
+    esqueci: 'Enviar link de recuperação',
   };
 
   return (
-    <main className="auth-page">
-      <section className="card card--narrow">
-        <h1>{titles[mode]}</h1>
+    <main className="auth-page auth-split">
+      <section className="auth-panel-form" aria-labelledby="auth-titulo">
+        <div className="auth-brand">
+          <span className="auth-brand__mark" aria-hidden="true">C</span>
+          <span className="auth-brand__name">CRM Independente</span>
+        </div>
+        <h1 id="auth-titulo">{titles[mode]}</h1>
+        <p className="auth-subtitle">{subtitles[mode]}</p>
         {error ? <ErrorMessage>{error}</ErrorMessage> : null}
         {info ? <SuccessMessage>{info}</SuccessMessage> : null}
         <form onSubmit={onSubmit} noValidate className="form">
@@ -85,29 +101,52 @@ export function AuthPage({ mode }: { mode: Mode }) {
             </Field>
           ) : null}
           <Field id="email" label="E-mail" error={fieldErrors.email}>
-            <input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input id="email" type="email" autoComplete="email" placeholder="voce@empresa.com.br" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
           {mode !== 'esqueci' ? (
-            <Field id="senha" label="Senha" error={fieldErrors.password} hint={mode === 'cadastro' ? 'Mínimo de 8 caracteres.' : undefined}>
-              <input
-                id="senha"
-                type="password"
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
+            <Field id="senha" label="Senha" error={fieldErrors.password} hint={mode === 'cadastro' ? 'Mínimo de 8 caracteres, com letras e números.' : undefined}>
+              <span className="auth-password">
+                <input
+                  id="senha"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="auth-password__toggle"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  aria-pressed={showPassword}
+                >
+                  {showPassword ? 'Ocultar' : 'Mostrar'}
+                </button>
+              </span>
             </Field>
           ) : null}
-          <button className="btn btn--primary" type="submit" disabled={busy}>
-            {busy ? 'Aguarde…' : titles[mode]}
+          <button className="btn btn--primary auth-submit" type="submit" disabled={busy}>
+            {busy ? 'Aguarde…' : submitLabels[mode]}
           </button>
         </form>
         <nav className="auth-links">
           {mode !== 'login' ? <Link to={`/entrar?next=${encodeURIComponent(next)}`}>Já tenho conta</Link> : null}
-          {mode !== 'cadastro' ? <Link to={`/criar-conta?next=${encodeURIComponent(next)}`}>Criar conta</Link> : null}
+          {mode !== 'cadastro' ? <span>Não tem conta? <Link to={`/criar-conta?next=${encodeURIComponent(next)}`}>Criar conta</Link></span> : null}
           {mode !== 'esqueci' ? <Link to="/esqueci-senha">Esqueci a senha</Link> : null}
         </nav>
       </section>
+      <aside className="auth-panel-brand" aria-hidden="true">
+        <div className="auth-panel-brand__content">
+          <p className="auth-panel-brand__eyebrow">CRM multiempresa</p>
+          <h2>Todas as suas empresas, equipes e vendas em um só lugar.</h2>
+          <ul className="auth-panel-brand__benefits">
+            <li>Funil de vendas e oportunidades</li>
+            <li>Suporte, tarefas e automações</li>
+            <li>Relatórios e controle de acesso por equipe</li>
+          </ul>
+          <p className="auth-panel-brand__foot">Acesso protegido com controle de permissões e trilha de auditoria.</p>
+        </div>
+      </aside>
     </main>
   );
 }
