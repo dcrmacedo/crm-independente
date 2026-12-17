@@ -472,3 +472,13 @@ input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; min-hei
 .auth-preview__bars span:nth-child(3) { background: #7fa5ea; }
 .auth-preview__bars span:nth-child(4) { background: #b3c9f4; }
 .auth-preview__rows { display: flex; justify-content: space-between; margin-top: 10px; color: #5b6372; font-size: .72rem; }
+.auth-panel-form h1, .auth-panel-form .auth-subtitle { margin-inline: auto; }
+
+/* Painel do login com foto de placa solar e título alinhado à coluna. */
+.auth-panel-form h1, .auth-panel-form .auth-subtitle { margin-inline: auto; }
+.auth-panel-brand {
+  background-color: #0c2242;
+  background-image: linear-gradient(rgba(8, 26, 52, .82), rgba(8, 26, 52, .68)), url('https://www.sanisu.com.br/wp-content/uploads/2026/09/painel-fotovoltaico-telhado-4.webp');
+  background-size: cover;
+  background-position: center;
+}
