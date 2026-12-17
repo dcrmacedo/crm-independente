@@ -445,3 +445,30 @@ input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; min-hei
   .auth-panel-form { min-height: 100vh; justify-content: flex-start; padding-top: 40px; }
 }
 .auth-panel-form input:-webkit-autofill { -webkit-text-fill-color: #1b1f27; -webkit-box-shadow: 0 0 0 60px #eef2f8 inset; caret-color: #1b1f27; }
+
+/* ---------- Refinamento da tela de autenticação ---------- */
+.auth-panel-form { background: #fbfcfd; }
+.auth-panel-form > * { width: 100%; max-width: 400px; margin-inline: auto; }
+.auth-brand { margin-bottom: 40px; }
+.auth-brand__mark { background: #0e2a52; border-radius: 8px; }
+.auth-panel-form h1 { font-size: 1.55rem; letter-spacing: -.02em; }
+.auth-subtitle { font-size: .95rem; }
+.auth-panel-form .field label { font-size: .85rem; }
+.auth-panel-form input { border-radius: 8px; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+.auth-submit { border-radius: 8px; box-shadow: 0 1px 2px rgba(16,24,40,.12); }
+.auth-panel-brand { background: #0c2242; background-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1px); background-size: 22px 22px; }
+.auth-panel-brand__eyebrow { color: #8fb0e0; }
+.auth-panel-brand h2 { letter-spacing: -.02em; max-width: 460px; }
+.auth-panel-brand__text { color: #b9cbe8; line-height: 1.6; max-width: 460px; margin: 0 0 32px; }
+.auth-preview { background: #ffffff; color: #1b1f27; border-radius: 12px; padding: 18px 20px; max-width: 480px; box-shadow: 0 24px 48px rgba(0,0,0,.28); }
+.auth-preview__head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: .9rem; margin-bottom: 14px; }
+.auth-preview__badge { font-size: .72rem; font-weight: 600; color: #1f5fd6; background: #e8f0fd; border-radius: 999px; padding: 3px 9px; }
+.auth-preview__kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+.auth-preview__kpis strong { display: block; font-size: 1.05rem; letter-spacing: -.01em; }
+.auth-preview__kpis small { color: #5b6372; font-size: .75rem; }
+.auth-preview__bars { display: grid; gap: 7px; }
+.auth-preview__bars span { display: block; height: 8px; border-radius: 4px; background: #1f5fd6; }
+.auth-preview__bars span:nth-child(2) { background: #4a80e0; }
+.auth-preview__bars span:nth-child(3) { background: #7fa5ea; }
+.auth-preview__bars span:nth-child(4) { background: #b3c9f4; }
+.auth-preview__rows { display: flex; justify-content: space-between; margin-top: 10px; color: #5b6372; font-size: .72rem; }

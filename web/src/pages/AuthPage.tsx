@@ -87,7 +87,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
     <main className="auth-page auth-split">
       <section className="auth-panel-form" aria-labelledby="auth-titulo">
         <div className="auth-brand">
-          <span className="auth-brand__mark" aria-hidden="true">C</span>
+          <span className="auth-brand__mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></span>
           <span className="auth-brand__name">CRM Independente</span>
         </div>
         <h1 id="auth-titulo">{titles[mode]}</h1>
@@ -137,14 +137,30 @@ export function AuthPage({ mode }: { mode: Mode }) {
       </section>
       <aside className="auth-panel-brand" aria-hidden="true">
         <div className="auth-panel-brand__content">
-          <p className="auth-panel-brand__eyebrow">CRM multiempresa</p>
-          <h2>Todas as suas empresas, equipes e vendas em um só lugar.</h2>
-          <ul className="auth-panel-brand__benefits">
-            <li>Funil de vendas e oportunidades</li>
-            <li>Suporte, tarefas e automações</li>
-            <li>Relatórios e controle de acesso por equipe</li>
-          </ul>
-          <p className="auth-panel-brand__foot">Acesso protegido com controle de permissões e trilha de auditoria.</p>
+          <p className="auth-panel-brand__eyebrow">CRM Independente</p>
+          <h2>Suas vendas, equipes e clientes sob controle.</h2>
+          <p className="auth-panel-brand__text">
+            Funil comercial, suporte e relatórios em uma plataforma multiempresa,
+            com permissões por equipe e registro de auditoria.
+          </p>
+          <div className="auth-preview">
+            <div className="auth-preview__head">
+              <span>Painel comercial</span>
+              <span className="auth-preview__badge">Este mês</span>
+            </div>
+            <div className="auth-preview__kpis">
+              <div><strong>R$ 128 mil</strong><small>Em aberto</small></div>
+              <div><strong>42</strong><small>Oportunidades</small></div>
+              <div><strong>18%</strong><small>Conversão</small></div>
+            </div>
+            <div className="auth-preview__bars">
+              <span style={{ width: '82%' }} /><span style={{ width: '64%' }} />
+              <span style={{ width: '47%' }} /><span style={{ width: '31%' }} />
+            </div>
+            <div className="auth-preview__rows">
+              <span>Prospecção</span><span>Qualificação</span><span>Proposta</span><span>Fechamento</span>
+            </div>
+          </div>
         </div>
       </aside>
     </main>
