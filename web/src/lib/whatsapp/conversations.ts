@@ -23,10 +23,11 @@ export function isE164(value: string): boolean {
 }
 
 /** Mesma regra do banco (to_e164): 10 ou 11 dígitos sem DDI são do Brasil (+55). */
-export function toE164Preview(rawDigits: string | null | undefined): string | null {
-  if (!rawDigits) return null;
-  if (/^[0-9]{10,11}$/.test(rawDigits)) return `+55${rawDigits}`;
-  if (/^[1-9][0-9]{7,14}$/.test(rawDigits)) return `+${rawDigits}`;
+export function toE164Preview(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  if (/^\+[1-9][0-9]{7,14}$/.test(raw)) return raw;
+  if (/^[1-9][0-9]{9,10}$/.test(raw)) return `+55${raw}`;
+  if (/^[1-9][0-9]{7,14}$/.test(raw)) return `+${raw}`;
   return null;
 }
 

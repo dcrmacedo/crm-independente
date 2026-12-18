@@ -1,4 +1,4 @@
-# CRM independente — Fase 1 (Fundação) + Etapa 03 (Cadastros) + Etapa 04 (Funil) + Etapa 05 (Suporte e WhatsApp) + Etapa 06 (Tarefas e Automações) + Etapa 07 (Integrações e API pública) + Etapa 08 (Relatórios e dashboard) + Etapa 09 (Segurança, LGPD e auditoria) + Etapa 10 (Testes e qualidade) + Etapa 11 (Implantação)
+# CRM independente — Fase 1 (Fundação) + Etapa 03 (Cadastros) + Etapa 04 (Funil) + Etapa 05 (Suporte e WhatsApp) + Etapa 06 (Tarefas e Automações) + Etapa 07 (Integrações e API pública) + Etapa 08 (Relatórios e dashboard) + Etapa 09 (Segurança, LGPD e auditoria) + Etapa 10 (Testes e qualidade) + Etapa 11 (Implantação) + Etapa 12 (Homologação e evolução)
 
 Primeira fatia da Fase 1 da especificação "CRM Independente" (v1.0): base multiempresa segura,
 autenticação, RBAC, auditoria, equipes, convites e layout base responsivo.
@@ -1055,11 +1055,12 @@ A cobertura de linhas é baixa porque os módulos de I/O (chamadas ao Supabase e
 Roteiro completo, reproduzível do zero (banco, Auth, variáveis por nome, publicação, Edge Functions,
 agendamento, checklists, rollback, monitoramento e limites): **[docs/implantacao.md](docs/implantacao.md)**.
 
-### Atenção: o site publicado hoje está em branco
+### Nota de correção sobre a publicação
 
-O build publicado em https://dcrmacedo.github.io/crm-independente/ gerava assets com caminho absoluto
-(`/assets/...`). No GitHub Pages do projeto, esse caminho aponta para a raiz do domínio e responde 404. A
-correção está neste código, mas **só entra no ar com o próximo push na `main`** (o workflow publica de novo).
+Uma versão anterior desta seção afirmava que o site publicado estava em branco. Essa afirmação foi feita a
+partir do build local, sem verificar o site no ar. O site publicado já carregava com as correções de base e
+roteador, e a recarga de rota profunda foi conferida no ar sem 404. A correção de caminho foi feita na origem
+(`vite.config.ts`, `main.tsx`, `config.ts`) e está no código.
 
 ### O que foi entregue
 
@@ -1079,9 +1080,9 @@ correção está neste código, mas **só entra no ar com o próximo push na `ma
 
 ### Defeitos encontrados e corrigidos
 
-1. **Site publicado em branco (crítico).** Reproduzido antes da correção: 2 de 7 verificações passavam, com
-   `/assets/index-*.js` e `.css` respondendo 404. Causa: `vite.config.ts` sem `base` e `BrowserRouter` sem
-   `basename`. Após a correção: 7 de 7.
+1. **Caminho de publicação na origem.** Reproduzido no build local antes da correção: 2 de 7 verificações
+   passavam, com `/assets/index-*.js` e `.css` respondendo 404 quando o site é servido em `/crm-independente/`.
+   Causa: `vite.config.ts` sem `base` e `BrowserRouter` sem `basename`. Após a correção: 7 de 7 no build local.
 2. **Links de e-mail e de convite sem o caminho de publicação.** Ao clicar, o usuário cairia na raiz do domínio.
    Corrigido com `appUrl()`, coberto por testes de `buildAppUrl`.
 3. **Recarga de rota profunda daria 404.** Corrigido com `404.html` no build.
@@ -1140,6 +1141,67 @@ Migrations nesta etapa: nenhuma. `10_crm_etapa11_incremental.sql` tem só coment
   Etapa 10).
 - **WhatsApp:** o provedor continua sem decisão; `whatsapp-webhook` não foi implantado.
 
+## Etapa 12 — Homologação e evolução
+
+Documentos desta etapa:
+
+- **[docs/homologacao.md](docs/homologacao.md):** critérios de aceite de todos os módulos (autenticação,
+  empresas, contatos, funil, suporte, conversas e WhatsApp, tarefas, automações, integrações, painel e
+  relatórios, auditoria e LGPD, usuários e configurações, transversal), cada um com a prova e o status.
+- **[docs/pendencias-e-evolucao.md](docs/pendencias-e-evolucao.md):** pendências e decisões abertas, com
+  recomendação e esforço estimado, e o plano de evolução priorizado em blocos.
+
+### O que a homologação encontrou e corrigiu
+
+Cinco defeitos, cada um com teste que falhava antes da correção:
+
+1. **Número de 11 dígitos que começa com 0** (prefixo de tronco) recebia +55. Corrigido na migration 1110.
+2. **Número internacional digitado com "+"** perdia o código do país no formulário e era gravado como
+   brasileiro. Corrigido: o "+" é preservado no formulário e no banco.
+3. **Restrição de `contacts.whatsapp`** rejeitava o "+", então o contato não era salvo. Corrigido na migration 1110.
+4. **Regra de senha** dizia recusar a "parte inicial do e-mail", mas só recusava o nome inteiro. Corrigido.
+5. **Teste instável do funil** lia o badge antes do recarregamento. O roteiro agora aguarda o badge atualizado.
+
+### Migration nova desta etapa
+
+- `supabase/migrations/20261212001110_whatsapp_e164_correcoes.sql`: substitui a função `to_e164` (regras 1 e 2)
+  e troca a restrição `contacts_whatsapp_check` por uma que aceita "+" opcional. Não altera tabelas com dados,
+  policies, grants nem as funções que usam `to_e164`. Está em `11_crm_etapa12_incremental.sql`.
+
+### Testes novos
+
+- `supabase/tests/10_homologacao_regras.sql` (12 asserções): regras de `to_e164`.
+- `scripts/e2e-homologacao-local.cjs` (13 verificações): edição de empresa e de contato salvando, telefone
+  com "+" e com máscara, senha recusada no cadastro, redefinição e configurações renderizando.
+- Unitários: `validators.test.ts` (3, normalização do WhatsApp), `conversations.test.ts` (regras do
+  envio), `validation.test.ts` (3, senha e e-mail), e a checagem de publicação e CSP de etapas anteriores.
+
+### Números desta rodada (`scripts/test-all.sh`, uma execução, todas as etapas passaram)
+
+| Etapa | Resultado |
+|---|---|
+| Tipos (`tsc --noEmit`) e lint (`eslint .`) | código 0 e 0 problemas |
+| Unitários (`vitest run --coverage`) | 213 de 213, em 21 arquivos; linhas 52,81% (1249 de 2365) |
+| Build de produção | código 0 |
+| pgTAP (10 suítes) | 738 ok, 0 not ok (fundação 44, convites 24, cadastros 75, funil 69, suporte/WhatsApp 112, tarefas/automações 108, integrações 127, relatórios 88, segurança/LGPD 79, regras de telefone 12) |
+| Mutações de RLS | 14 de 14 detectadas e restauradas |
+| Ponta a ponta | fundação 29, cadastros 55, funil 63, suporte 39, tarefas 41, integrações 52, relatórios 44, segurança 40, homologação 13 (376 verificações, 0 falhas) |
+| Acessibilidade e responsividade | 4 verificações; 69 telas; 0 violações axe; 0 telas com rolagem horizontal |
+| Publicação simulada (`/crm-independente/`) | 7 de 7 |
+| CSP do build de produção | 2 de 2 |
+| `npm audit --omit=dev` (produção) | 0 vulnerabilidades |
+| `npm audit` completo (inclui desenvolvimento) | 16 avisos, inalterados (decisão D-5) |
+
+### Não validado nesta etapa
+
+- **Login real, confirmação de e-mail, redefinição de senha por e-mail e logout:** exigem o GoTrue real do
+  projeto hospedado (checklist do `docs/implantacao.md`, seção 7). Não foram executados nesta etapa.
+- **Edge Functions e agendamento:** não implantados. O dispatcher foi testado só em unitário.
+- **WhatsApp com provedor real:** não há provedor (decisão D-1).
+- **Lembretes enviados por canal:** não implementados (decisão D-3).
+- **Volume:** não medido (P2-2).
+- **Leitor de tela:** axe foi executado; a verificação com leitor de tela é manual (P2-5).
+
 ## Limitações conhecidas (desta fatia)
 
 - **MFA não implementado.** A spec pede MFA opcional/obrigatório; fica para uma fatia seguinte.
@@ -1154,12 +1216,12 @@ Migrations nesta etapa: nenhuma. `10_crm_etapa11_incremental.sql` tem só coment
 | Item | Situação |
 |---|---|
 | Migrations aplicam em Postgres 16 limpo | verificado |
-| Testes pgTAP (726 testes: fundação 44, convites 24, cadastros 75, funil 69, suporte/WhatsApp 112, tarefas/automações 108, integrações 127, relatórios 88, segurança/LGPD/auditoria 79) | 726/726 |
+| Testes pgTAP (738 testes: fundação 44, convites 24, cadastros 75, funil 69, suporte/WhatsApp 112, tarefas/automações 108, integrações 127, relatórios 88, segurança/LGPD/auditoria 79, regras de telefone 12) | 738/738 |
 | Mutação na regra de escopo é detectada pelos testes | verificado |
 | Mutações de RLS (14 mutações, banco recriado a cada uma, restauração conferida) | verificado: 14/14 |
 | Suíte completa (`scripts/test-all.sh`): tipos, lint, unitários, build, pgTAP, mutações, 8 ponta a ponta, acessibilidade | verificado: todas as etapas passaram |
 | Auditoria de dependências de produção (`npm audit --omit=dev`) | verificado: 0 vulnerabilidades |
-| Testes unitários do frontend (207, em 21 arquivos) | 207/207 |
+| Testes unitários do frontend (213, em 21 arquivos) | 213/213 |
 | Build de produção e verificação de tipos | passando |
 | Telas de login em desktop e celular (sem overflow horizontal, sem erros de console) | verificado |
 | Fluxos autenticados (empresas, administração, convites, aceite, equipes, auditoria, mobile) contra PostgREST local | verificado: 29/29 |

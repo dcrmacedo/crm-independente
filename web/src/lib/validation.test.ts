@@ -55,3 +55,16 @@ describe('slugify e validateSlug', () => {
     expect(validateSlug('Empresa')).not.toBeNull();
   });
 });
+
+// Homologação (Etapa 12): a senha não pode conter o nome do e-mail nem a primeira parte dele.
+describe('validatePassword com e-mail', () => {
+  it('recusa a primeira parte do e-mail (antes de ponto)', () => {
+    expect(validatePassword('david123x', 'david.teste@teste.local')).toBe('A senha não pode conter a parte inicial do seu e-mail.');
+  });
+  it('recusa o nome do e-mail inteiro', () => {
+    expect(validatePassword('joao2024x', 'joao@exemplo.com.br')).not.toBeNull();
+  });
+  it('aceita senha sem relação com o e-mail', () => {
+    expect(validatePassword('maria2024x', 'david.teste@teste.local')).toBeNull();
+  });
+});

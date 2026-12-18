@@ -35,6 +35,10 @@ describe('telefone em E.164', () => {
     expect(toE164Preview('11999990001')).toBe('+5511999990001');
     expect(toE164Preview('5511999990001')).toBe('+5511999990001');
     expect(toE164Preview('123')).toBeNull();
+    // Homologação: número com "+" é mantido; sem "+" e começando com 0 é recusado.
+    expect(toE164Preview('+14155550100')).toBe('+14155550100');
+    expect(toE164Preview('14155550100')).toBe('+5514155550100');
+    expect(toE164Preview('01199999000')).toBeNull();
     expect(toE164Preview(null)).toBeNull();
   });
 });

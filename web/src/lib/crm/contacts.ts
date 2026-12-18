@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Contact, RecordStatus } from './types';
-import { CONTACT_SORTS, onlyDigits, safeSort, sanitizeSearch, type ContactSort } from './validators';
+import { CONTACT_SORTS, normalizeWhatsapp, onlyDigits, safeSort, sanitizeSearch, type ContactSort } from './validators';
 
 export const CONTACT_LIST_COLUMNS =
   'id, first_name, last_name, email, phone, whatsapp, job_title, company_id, source, owner_user_id, tags, status, created_at, updated_at';
@@ -83,7 +83,7 @@ export function toContactRow(f: ContactPayload) {
     last_name: nul(f.last_name),
     email: f.email.trim() ? f.email.trim().toLowerCase() : null,
     phone: onlyDigits(f.phone) || null,
-    whatsapp: onlyDigits(f.whatsapp) || null,
+    whatsapp: normalizeWhatsapp(f.whatsapp),
     job_title: nul(f.job_title),
     company_id: f.company_id || null,
     department: nul(f.department),

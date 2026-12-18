@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatCnpj, isValidCnpj, normalizeTag, parseTags, safeSort, sanitizeSearch,
-  validateCnpj, validateOptionalCep, validateOptionalPhone, validateTags,
+  validateCnpj, validateOptionalCep, validateOptionalPhone, validateTags, normalizeWhatsapp,
   validateOptionalWebsite, validateOptionalEmail, COMPANY_SORTS,
 } from './validators';
 
@@ -72,5 +72,19 @@ describe('busca e ordenação', () => {
     expect(safeSort('legal_name', COMPANY_SORTS, 'created_at')).toBe('legal_name');
     expect(safeSort('password', COMPANY_SORTS, 'created_at')).toBe('created_at');
     expect(safeSort('x; drop table', COMPANY_SORTS, 'created_at')).toBe('created_at');
+  });
+});
+
+// Homologação (Etapa 12): WhatsApp preserva o código do país digitado com "+".
+describe('normalizeWhatsapp', () => {
+  it('guarda só os dígitos quando não há "+" (o banco aplica +55)', () => {
+    expect(normalizeWhatsapp('(11) 99999-0001')).toBe('11999990001');
+  });
+  it('preserva o "+" e o código do país informados', () => {
+    expect(normalizeWhatsapp('+1 415 555-0100')).toBe('+14155550100');
+  });
+  it('vazio ou sem dígitos vira nulo', () => {
+    expect(normalizeWhatsapp('   ')).toBeNull();
+    expect(normalizeWhatsapp('abc')).toBeNull();
   });
 });

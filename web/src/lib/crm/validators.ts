@@ -62,6 +62,16 @@ export function validateOptionalEmail(value: string): string | null {
 }
 
 /** Telefone/WhatsApp: 8 a 15 dígitos (com DDD e DDI, se houver). */
+// WhatsApp: se o usuário digitou "+", o código do país foi informado e é preservado (ex.: +1 415 555-0100
+// vira +14155550100). Sem "+", guarda só os dígitos, e o banco aplica a regra brasileira (to_e164).
+export function normalizeWhatsapp(raw: string): string | null {
+  const t = raw.trim();
+  if (!t) return null;
+  const d = onlyDigits(t);
+  if (!d) return null;
+  return t.startsWith('+') ? `+${d}` : d;
+}
+
 export function validateOptionalPhone(value: string, label = 'Telefone'): string | null {
   const t = value.trim();
   if (!t) return null;

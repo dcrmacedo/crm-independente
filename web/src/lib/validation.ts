@@ -24,8 +24,11 @@ export function validatePassword(value: string, email?: string): string | null {
   if (value.length > 72) return 'A senha deve ter no máximo 72 caracteres.';
   if (!/[A-Za-z]/.test(value) || !/\d/.test(value)) return 'A senha deve ter letras e números.';
   if (email) {
+    // Recusa o nome do e-mail inteiro e também a primeira parte dele (antes de . _ + -), como diz a mensagem.
     const local = normalizeEmail(email).split('@')[0] ?? '';
-    if (local.length >= 3 && value.toLowerCase().includes(local)) {
+    const initial = local.split(/[._+-]/)[0] ?? '';
+    const lower = value.toLowerCase();
+    if ((local.length >= 3 && lower.includes(local)) || (initial.length >= 4 && lower.includes(initial))) {
       return 'A senha não pode conter a parte inicial do seu e-mail.';
     }
   }
