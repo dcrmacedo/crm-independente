@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { appUrl } from '../lib/config';
 
 interface AuthValue {
   session: Session | null;
@@ -57,7 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           password,
           options: {
             data: { full_name: fullName },
-            emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}`,
+            emailRedirectTo: appUrl('/'),
           },
         });
         if (error) throw error;
@@ -69,7 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       async requestPasswordReset(email) {
         const { error } = await client().auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}${import.meta.env.BASE_URL}redefinir-senha`,
+          redirectTo: appUrl('/redefinir-senha'),
         });
         if (error) throw error;
       },

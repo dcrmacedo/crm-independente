@@ -1,4 +1,4 @@
-# CRM independente — Fase 1 (Fundação) + Etapa 03 (Cadastros) + Etapa 04 (Funil) + Etapa 05 (Suporte e WhatsApp) + Etapa 06 (Tarefas e Automações) + Etapa 07 (Integrações e API pública) + Etapa 08 (Relatórios e dashboard) + Etapa 09 (Segurança, LGPD e auditoria) + Etapa 10 (Testes e qualidade)
+# CRM independente — Fase 1 (Fundação) + Etapa 03 (Cadastros) + Etapa 04 (Funil) + Etapa 05 (Suporte e WhatsApp) + Etapa 06 (Tarefas e Automações) + Etapa 07 (Integrações e API pública) + Etapa 08 (Relatórios e dashboard) + Etapa 09 (Segurança, LGPD e auditoria) + Etapa 10 (Testes e qualidade) + Etapa 11 (Implantação)
 
 Primeira fatia da Fase 1 da especificação "CRM Independente" (v1.0): base multiempresa segura,
 autenticação, RBAC, auditoria, equipes, convites e layout base responsivo.
@@ -1050,6 +1050,96 @@ A cobertura de linhas é baixa porque os módulos de I/O (chamadas ao Supabase e
   navegação por teclado completa não foram verificados manualmente.
 - Carga: não há teste de volume.
 
+## Etapa 11 — Implantação
+
+Roteiro completo, reproduzível do zero (banco, Auth, variáveis por nome, publicação, Edge Functions,
+agendamento, checklists, rollback, monitoramento e limites): **[docs/implantacao.md](docs/implantacao.md)**.
+
+### Atenção: o site publicado hoje está em branco
+
+O build publicado em https://dcrmacedo.github.io/crm-independente/ gerava assets com caminho absoluto
+(`/assets/...`). No GitHub Pages do projeto, esse caminho aponta para a raiz do domínio e responde 404. A
+correção está neste código, mas **só entra no ar com o próximo push na `main`** (o workflow publica de novo).
+
+### O que foi entregue
+
+- **Caminho de publicação na origem:** `vite.config.ts` define `PRODUCTION_BASE_PATH = '/crm-independente/'`
+  no build e no preview (desenvolvimento e testes locais continuam na raiz). `main.tsx` usa o mesmo caminho
+  como `basename` do roteador.
+- **Links de e-mail e de convite** (confirmação de cadastro, redefinição de senha e convite) são montados
+  com `appUrl()` em `src/lib/config.ts`, que inclui o caminho de publicação. Antes, usavam só a origem.
+- **Rotas profundas no GitHub Pages:** `404.html` é copiado da casca do aplicativo no build, e
+  `public/.nojekyll` impede o processamento Jekyll.
+- **Dispatcher de webhooks protegido:** `webhook-dispatcher` exige o cabeçalho `x-dispatch-token` com o
+  segredo `DISPATCH_TOKEN` (comparação em tempo constante). Antes, qualquer POST acionava a entrega. A chave
+  `anon` pública não autoriza o disparo.
+- **Agendamento documentado** (pg_cron + pg_net + Vault), sem valores no repositório e sem migration.
+- **Testes novos:** publicação simulada (7 verificações), CSP no caminho de produção (2), URLs de e-mail e
+  convite (4 unitários) e autorização do dispatcher (6 unitários).
+
+### Defeitos encontrados e corrigidos
+
+1. **Site publicado em branco (crítico).** Reproduzido antes da correção: 2 de 7 verificações passavam, com
+   `/assets/index-*.js` e `.css` respondendo 404. Causa: `vite.config.ts` sem `base` e `BrowserRouter` sem
+   `basename`. Após a correção: 7 de 7.
+2. **Links de e-mail e de convite sem o caminho de publicação.** Ao clicar, o usuário cairia na raiz do domínio.
+   Corrigido com `appUrl()`, coberto por testes de `buildAppUrl`.
+3. **Recarga de rota profunda daria 404.** Corrigido com `404.html` no build.
+4. **Dispatcher sem autenticação do chamador.** Corrigido com `DISPATCH_TOKEN` e testes de autorização.
+5. **Checagem instável no funil (visto 1 vez em 2 rodadas).** A verificação do badge "Ganha" lia a tela
+   antes do recarregamento dos dados. O teste agora aguarda o badge atualizado. Repetido 3 vezes seguidas:
+   63/63 em todas. O aviso de sucesso ainda aparece antes do recarregamento (`setNotice` antes de
+   `await load(true)`); isso não está errado, mas vale ajustar numa etapa futura.
+
+### Cabeçalhos HTTP: o que realmente vale
+
+- O arquivo `web/public/_headers` **não é aplicado pelo GitHub Pages** (a documentação consultada não
+  descreve esse recurso). Está no pacote por compatibilidade com outras hospedagens, mas não é a proteção
+  ativa.
+- A proteção ativa é a **CSP em `<meta>`**, gerada no build. Ela não cobre `frame-ancestors` (o navegador
+  ignora essa diretiva em `<meta>`), então **proteção contra clickjacking não está ativa** no GitHub Pages.
+- Verifique o que é realmente entregue com `curl -sI https://dcrmacedo.github.io/crm-independente/`.
+
+### Limites e custos (confirmados na documentação consultada, em 2026-12-18)
+
+- Supabase (plano gratuito): banco 500 MB, armazenamento 1 GB, egress 5 GB, 50.000 MAU, 500.000
+  invocações de Edge Functions.
+- GitHub Pages: site até 1 GB; soft limit de 100 GB de banda por mês e de 10 builds por hora (não se aplica a
+  workflow personalizado); tempo de deploy de 10 minutos.
+- **Não confirmados** (verificar no painel): backups diários no plano gratuito e a regra de pausa de projetos
+  gratuitos por inatividade. Por isso a exportação do passo 9 do runbook é obrigatória antes de mudanças com dados.
+
+### Números desta rodada (`scripts/test-all.sh`, uma execução)
+
+| Etapa | Resultado |
+|---|---|
+| Tipos (`tsc --noEmit`) | código 0 |
+| Lint (`eslint .`) | código 0 |
+| Unitários (`vitest run --coverage`) | 207 de 207 em 21 arquivos; linhas 52,61% (1239 de 2355) |
+| Build de produção | código 0 |
+| pgTAP (9 suítes) | 726 ok, 0 not ok |
+| Mutações de RLS | 14 de 14 detectadas e restauradas |
+| Ponta a ponta | fundação 29, cadastros 55, funil 63, suporte 39, tarefas 41, integrações 52, relatórios 44, segurança 40 (363 verificações, 0 falhas) |
+| Acessibilidade e responsividade | 4 verificações; 69 telas; 0 violações axe; 0 telas com rolagem horizontal |
+| Publicação simulada (/crm-independente/) | 7 de 7 |
+| CSP do build de produção | 2 de 2 |
+| Auditoria de dependências de produção (`npm audit --omit=dev`) | 0 vulnerabilidades |
+
+Migrations nesta etapa: nenhuma. `10_crm_etapa11_incremental.sql` tem só comentários entre `begin;` e `commit;`.
+
+### Não validado nesta etapa
+
+- **Nada foi aplicado no projeto Supabase hospedado.** Nenhuma Edge Function foi implantada e nenhum
+  agendamento foi criado. Tudo foi testado localmente.
+- **Publicação real** não foi executada: o teste simula o GitHub Pages em localhost.
+- **Cabeçalhos entregues pelo host** não foram verificados em produção (ver a seção acima).
+- **Dispatcher:** a autorização foi testada em unitário, não por HTTP real contra a função implantada.
+- **Monitoramento:** sem alertas automáticos. Depende de decisão de provedor de notificação.
+- **Dependências de desenvolvimento:** `npm audit` completo continua com 16 avisos, todos em ferramentas de
+  build e de teste (inalterado nesta etapa; a correção exige versões principais, decisão pendente desde a
+  Etapa 10).
+- **WhatsApp:** o provedor continua sem decisão; `whatsapp-webhook` não foi implantado.
+
 ## Limitações conhecidas (desta fatia)
 
 - **MFA não implementado.** A spec pede MFA opcional/obrigatório; fica para uma fatia seguinte.
@@ -1069,7 +1159,7 @@ A cobertura de linhas é baixa porque os módulos de I/O (chamadas ao Supabase e
 | Mutações de RLS (14 mutações, banco recriado a cada uma, restauração conferida) | verificado: 14/14 |
 | Suíte completa (`scripts/test-all.sh`): tipos, lint, unitários, build, pgTAP, mutações, 8 ponta a ponta, acessibilidade | verificado: todas as etapas passaram |
 | Auditoria de dependências de produção (`npm audit --omit=dev`) | verificado: 0 vulnerabilidades |
-| Testes unitários do frontend (197, em 20 arquivos) | 197/197 |
+| Testes unitários do frontend (207, em 21 arquivos) | 207/207 |
 | Build de produção e verificação de tipos | passando |
 | Telas de login em desktop e celular (sem overflow horizontal, sem erros de console) | verificado |
 | Fluxos autenticados (empresas, administração, convites, aceite, equipes, auditoria, mobile) contra PostgREST local | verificado: 29/29 |
@@ -1079,7 +1169,8 @@ A cobertura de linhas é baixa porque os módulos de I/O (chamadas ao Supabase e
 | Relatórios e dashboard (números da tela iguais ao banco por papel, exportação auditada, 390 px) contra PostgREST local | verificado: 44/44 |
 | Regressão: fundação 29/29, cadastros 55/55, funil 63/63, suporte 39/39, tarefas 41/41, integrações 52/52, relatórios 44/44 | verificado |
 | Segurança, LGPD e auditoria (UI e API, dois tenants, quatro papéis, 390 px, sem erros de console) contra PostgREST local | verificado: 40/40 |
-| CSP e cabeçalhos no build de produção (`vite preview`, sem violação de script-src ou style-src) | verificado: 2/2 |
+| CSP e cabeçalhos no build de produção (`vite preview` em /crm-independente/, sem violação de script-src ou style-src) | verificado: 2/2 |
+| Publicação simulada do GitHub Pages em /crm-independente/ (assets, rota direta, recarga, 404, sem erros) | verificado: 7/7 |
 | Bundle `08_crm_etapa09_incremental.sql` aplicado em base limpa 100–1070 e suíte 09 executada sobre ele | verificado: 79/79 |
 | Mutação de RLS em suporte e conversas detectada | verificado: 5 falhas |
 | Mutação de RLS em tarefas e fluxos detectada | verificado: 3 falhas |

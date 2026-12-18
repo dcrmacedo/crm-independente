@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Suíte completa do CRM Independente (Etapa 10). SOMENTE TESTES LOCAIS.
+# Suíte completa do CRM Independente (Etapas 10 e 11). SOMENTE TESTES LOCAIS.
 # Pré-requisitos: Postgres 16 em localhost:5432; PostgREST em $POSTGREST_BIN; proxy da API em 3001
 # (scripts/local-rest-proxy.cjs); Vite de testes em APP_URL (5173) com VITE_SUPABASE_URL apontando para o proxy;
 # JWT_SECRET exportado na mesma chamada (segredo fictício, nunca gravado no projeto).
@@ -42,6 +42,8 @@ step "ponta a ponta: integrações" bash scripts/e2e-integracoes-local-run.sh
 step "ponta a ponta: relatórios"  bash scripts/e2e-relatorios-local-run.sh
 step "ponta a ponta: segurança"   bash scripts/e2e-seguranca-local-run.sh
 step "acessibilidade e responsividade" bash scripts/e2e-a11y-local-run.sh
+step "publicação (GitHub Pages simulado)" bash scripts/e2e-publicacao-local-run.sh
+step "CSP do build de produção" bash scripts/e2e-csp-local-run.sh
 echo "pgTAP: $(cat "$LOG_DIR"/banco*.log | grep -c '^ok ') ok, $(cat "$LOG_DIR"/banco*.log | grep -c '^not ok') not ok" | tee -a "$SUMMARY"
 echo "----" | tee -a "$SUMMARY"
 if [ "$FAILED" -eq 0 ]; then echo "TODAS AS ETAPAS PASSARAM" | tee -a "$SUMMARY"; else echo "FALHAS: $FAILED etapa(s)" | tee -a "$SUMMARY"; fi

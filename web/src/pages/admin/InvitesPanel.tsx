@@ -6,6 +6,7 @@ import { friendlyError } from '../../lib/errors';
 import { validateEmail, normalizeEmail } from '../../lib/validation';
 import { formatDate } from '../../lib/labels';
 import { Field } from '../AuthPage';
+import { appUrl } from '../../lib/config';
 
 interface InviteRow {
   id: string;
@@ -75,7 +76,7 @@ export function InvitesPanel() {
       });
       if (rpcErr) throw rpcErr;
       // O token é exibido UMA vez. O banco guarda apenas o hash.
-      setLink(`${window.location.origin}/convite?token=${encodeURIComponent(data as string)}`);
+      setLink(appUrl(`/convite?token=${encodeURIComponent(data as string)}`));
       setNotice('Convite criado. Copie o link agora: ele não será exibido novamente.');
       setEmail('');
       setReloadKey((k) => k + 1);

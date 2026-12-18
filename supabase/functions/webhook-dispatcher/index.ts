@@ -1,8 +1,9 @@
 // Edge Function: despacha entregas de webhooks de saída (fila em webhook_deliveries). NÃO IMPLANTADA nesta etapa.
 // Deve ser chamada por POST a cada minuto, por agendador da plataforma (não configurado aqui).
 // Variáveis injetadas pela plataforma (nunca no código): SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY.
+// Segredo de disparo (configurado como secret da função, nunca no código): DISPATCH_TOKEN, enviado pelo agendador em x-dispatch-token.
 // Fluxo: claim_webhook_deliveries (reserva) → POST assinado com timeout → complete_webhook_delivery (resultado).
-import { buildDeliveryRequest, deliverOnce } from '../_shared/integrations-core.ts';
+import { buildDeliveryRequest, deliverOnce, isAuthorizedDispatch } from '../_shared/integrations-core.ts';
 
 interface ClaimedDelivery {
   delivery_id: string;
@@ -22,9 +23,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-  if (!supabaseUrl || !serviceKey) {
+  const dispatchToken = Deno.env.get('DISPATCH_TOKEN') ?? '';
+  if (!supabaseUrl || !serviceKey || !dispatchToken) {
     // Mensagem genérica: nunca revelar quais variáveis estão ausentes.
     return new Response('Configuração indisponível', { status: 500 });
+  }
+  if (!isAuthorizedDispatch(req.headers.get('x-dispatch-token'), dispatchToken)) {
+    return new Response('Não autorizado', { status: 401 });
   }
 
   const rpc = async (name: string, body: Record<string, unknown>): Promise<unknown> => {

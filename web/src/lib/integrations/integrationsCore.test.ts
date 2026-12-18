@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   AUTO_DISABLE_FAILURES, MAX_ATTEMPTS, buildDeliveryRequest, constantTimeEquals, deliverOnce, retryDelaySeconds,
-  signBody, validateWebhookUrl, verifySignedBody,
+  isAuthorizedDispatch, signBody, validateWebhookUrl, verifySignedBody,
 } from '../../../../supabase/functions/_shared/integrations-core';
 
 const SECRET = 'whsec_' + 'a'.repeat(64);
@@ -117,5 +117,29 @@ describe('envio', () => {
     })) as unknown as typeof fetch;
     await expect(deliverOnce(slow, 'https://h.exemplo.com/x', { headers: {}, body: '{}' }, 5))
       .resolves.toMatchObject({ success: false, errorCode: 'timeout' });
+  });
+});
+
+// Disparo do dispatcher: só o agendador (que conhece DISPATCH_TOKEN) pode acioná-lo.
+describe('isAuthorizedDispatch', () => {
+  const TOKEN = 'disp_' + 'b'.repeat(40);
+  it('aceita o segredo exato', () => {
+    expect(isAuthorizedDispatch(TOKEN, TOKEN)).toBe(true);
+  });
+  it('recusa quando o cabeçalho não é enviado', () => {
+    expect(isAuthorizedDispatch(null, TOKEN)).toBe(false);
+  });
+  it('recusa token diferente, mesmo com o mesmo tamanho', () => {
+    expect(isAuthorizedDispatch('disp_' + 'c'.repeat(40), TOKEN)).toBe(false);
+  });
+  it('recusa token de tamanho diferente (prefixo do segredo)', () => {
+    expect(isAuthorizedDispatch(TOKEN.slice(0, 20), TOKEN)).toBe(false);
+  });
+  it('sem segredo configurado, nada é autorizado (inclusive vazio)', () => {
+    expect(isAuthorizedDispatch('', '')).toBe(false);
+    expect(isAuthorizedDispatch(TOKEN, '')).toBe(false);
+  });
+  it('a chave anon pública não autoriza o disparo', () => {
+    expect(isAuthorizedDispatch('eyJhbGciOiJIUzI1NiJ9.anon', TOKEN)).toBe(false);
   });
 });

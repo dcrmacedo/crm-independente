@@ -6,3 +6,17 @@ export const config = {
 };
 
 export const isConfigured = config.supabaseUrl !== '' && config.supabaseAnonKey !== '';
+
+// Caminho público do aplicativo. Em produção o site fica em /crm-independente/ (GitHub Pages do projeto);
+// em desenvolvimento e nos testes locais fica na raiz. Vem de vite.config.ts (base), sem fixar aqui.
+export const APP_BASE_PATH = import.meta.env.BASE_URL.replace(/\/+$/, '');
+
+// Monta uma URL pública do aplicativo, sempre dentro do caminho de publicação.
+// Usada em redirecionamentos de e-mail e em links de convite: nunca apenas a origem.
+export function buildAppUrl(origin: string, basePath: string, path: string): string {
+  return `${origin.replace(/\/+$/, '')}${basePath}${path}`;
+}
+
+export function appUrl(path: string): string {
+  return buildAppUrl(window.location.origin, APP_BASE_PATH, path);
+}

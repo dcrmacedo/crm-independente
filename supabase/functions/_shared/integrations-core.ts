@@ -33,6 +33,13 @@ export function constantTimeEquals(a: string, b: string): boolean {
   return diff === 0;
 }
 
+// Autoriza o disparo do dispatcher. Quem agenda envia o segredo em x-dispatch-token; a chave anon
+// (pública) não serve, porque não é o segredo. Sem segredo configurado, nada é autorizado.
+export function isAuthorizedDispatch(presented: string | null, expected: string): boolean {
+  if (!expected || !presented) return false;
+  return constantTimeEquals(presented, expected);
+}
+
 export async function hmacSha256Hex(secret: string, message: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return toHex(await crypto.subtle.sign('HMAC', key, encoder.encode(message)));
